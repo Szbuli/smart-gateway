@@ -38,6 +38,6 @@ pipenv run python src/main.py
 
 ## Run in Docker
 
-The image expects the settings at `/usr/src/settings.ini`; [docker-compose.yaml](../docker-compose.yaml) mounts them there. The container uses the network of the Pi (`network_mode: host`); otherwise `ip` would show the internal address of the container. The I2C sensors and the tamper switch need access to the hardware of the Pi: set `RESOURCE_MONITOR_PRIVILEGED=true` in the `.env` of that gateway.
+The image expects the settings at `/usr/src/settings.ini`; [docker-compose.yaml](../docker-compose.yaml) mounts them there. The container uses the network of the Pi (`network_mode: host`); otherwise `ip` would show the internal address of the container. It is `privileged`, because the I2C sensors and the tamper switch need access to the hardware of the Pi.
 
 See the [main README](../../README.md) for the image build and deployment.

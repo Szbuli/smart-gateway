@@ -11,7 +11,7 @@ services:
     image: szbuli/resource-monitor:1.1.0
     restart: unless-stopped
     network_mode: host
-    privileged: ${RESOURCE_MONITOR_PRIVILEGED:-false}
+    privileged: true
     volumes:
       - type: bind
         source: ./resource-monitor/settings.ini
