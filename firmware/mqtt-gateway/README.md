@@ -48,7 +48,7 @@ Each row maps one CAN topic ID to one MQTT topic.
 | `can-id` | CAN topic ID, unique in the file |
 | `mqtt-topic` | MQTT topic; may contain `${deviceId}`, and `${sensorId}` in discovery topics |
 | `converter` | how the payload is translated, see below |
-| `retain` | whether messages from CAN are published to MQTT as retained; for the topic of a Home Assistant `number`, also whether Home Assistant publishes it as retained |
+| `retain` | `true` if the broker should keep the last value of this topic. It applies to values sent by the devices and to numbers entered in Home Assistant. |
 
 | Converter | CAN payload | MQTT payload |
 |---|---|---|
