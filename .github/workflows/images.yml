@@ -1,12 +1,10 @@
-# The VERSION file of a service is the version of its image.
-# Pull requests build and test both images without publishing them.
-# On master, every version that is not on Docker Hub yet is published and tagged.
 name: Images
 
 on:
   pull_request:
     paths:
       - .github/workflows/images.yml
+      - firmware/gateway-updater/**
       - firmware/mqtt-gateway/**
       - firmware/resource-monitor/**
   push:
@@ -14,6 +12,7 @@ on:
       - master
     paths:
       - .github/workflows/images.yml
+      - firmware/gateway-updater/**
       - firmware/mqtt-gateway/**
       - firmware/resource-monitor/**
 
@@ -38,7 +37,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           images=()
-          for service in mqtt-gateway resource-monitor; do
+          for service in gateway-updater mqtt-gateway resource-monitor; do
             dir="firmware/$service"
             version="$(tr -d '\r\n' < "$dir/VERSION")"
             if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -91,6 +90,21 @@ jobs:
         working-directory: firmware/mqtt-gateway
         run: sh gradlew test
 
+      - name: Set up Go
+        if: matrix.service == 'gateway-updater'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: firmware/gateway-updater/go.mod
+          cache-dependency-path: firmware/gateway-updater/go.sum
+
+      - name: Test gateway-updater
+        if: matrix.service == 'gateway-updater'
+        working-directory: firmware/gateway-updater
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Build the image
@@ -115,8 +129,6 @@ jobs:
           [ "$(docker run --rm "$IMAGE:test" python -c 'import version; print(version.read())')" = "$VERSION" ]
           docker run --rm -v "$PWD/firmware/resource-monitor/tests:/usr/tests:ro" "$IMAGE:test" \
             python -B -m unittest discover -s /usr/tests
-          # The hardware libraries refuse to start anywhere but on a Pi, so check
-          # that they are installed and that the RPi.GPIO binary loads.
           docker run --rm "$IMAGE:test" python -c "
           from importlib.util import find_spec
           for name in ('board', 'busio', 'adafruit_bme280', 'adafruit_ina219', 'gpiozero', 'timeloop'):
@@ -125,6 +137,12 @@ jobs:
               import RPi.GPIO
           except RuntimeError as e:
               assert 'Raspberry Pi' in str(e), e"
+
+      - name: Test the gateway-updater image with a real Docker
+        if: matrix.service == 'gateway-updater'
+        run: |
+          bash firmware/gateway-updater/tests/e2e.sh "$IMAGE:test" | tee e2e.log
+          grep -Fq "gateway-updater $VERSION" e2e.log
 
       - name: Log in to Docker Hub
         if: github.event_name == 'push'

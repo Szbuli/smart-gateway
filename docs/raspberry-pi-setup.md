@@ -23,7 +23,7 @@ Choose a short, unique name for each gateway, such as `house`. This guide writes
 1. Start [Raspberry Pi Imager](https://www.raspberrypi.com/software/) and choose your Pi, then **Raspberry Pi OS Lite (64-bit)**. The 32-bit version does not work, because the images are built only for 64-bit ARM.
 2. In the customisation step, set:
    - the host name, for example `rpi-<name>`
-   - the user name `pi`, because the compose file uses paths under `/home/pi`; step 4 covers other names
+   - a user name, such as `pi`
    - the Wi-Fi network, unless you use a cable
    - your time zone
    - SSH access, preferably with a public key
@@ -142,6 +142,7 @@ sudo docker compose version
    mkdir -p ~/smart-gateway/mqtt-gateway ~/smart-gateway/resource-monitor ~/smart-gateway/zigbee2mqtt
    cd ~/smart-gateway-repo/firmware
    cp docker-compose.yaml ~/smart-gateway/
+   cp .env.example ~/smart-gateway/.env
    cp mqtt-gateway/mqtt.example.properties ~/smart-gateway/mqtt-gateway/mqtt.properties
    cp resource-monitor/settings.ini.example ~/smart-gateway/resource-monitor/settings.ini
    cp zigbee2mqtt/configuration.CC2652R.example.yaml ~/smart-gateway/zigbee2mqtt/configuration.yaml
@@ -149,11 +150,7 @@ sudo docker compose version
    chmod 600 mqtt-gateway/mqtt.properties resource-monitor/settings.ini zigbee2mqtt/configuration.yaml
    ```
 
-2. If your user name is not `pi`, correct the paths in the compose file:
-
-   ```sh
-   sed -i "s#/home/pi/#$HOME/#" docker-compose.yaml
-   ```
+2. In `.env`, remove the services that this gateway does not need from `COMPOSE_PROFILES`: `can` is `mqtt-gateway` and `zigbee` is `zigbee2mqtt`. `resource-monitor` always runs.
 
 3. Edit the three configuration files, for example with `nano`. Fill in the broker details in each, and set the name:
 
@@ -165,7 +162,7 @@ sudo docker compose version
 
    Leave the sensors in `settings.ini` off. The compose file does not yet give the container access to them.
 
-4. If you use Zigbee, make sure that the adapter has coordinator firmware. Zigbee2MQTT describes [how to flash CC2652 adapters](https://www.zigbee2mqtt.io/guide/adapters/zstack.html), and Electrolama has [instructions for the zzh](https://support.electrolama.com/radio-docs/). Then check that the adapter is `/dev/ttyUSB0`. If it is not, change the port in `configuration.yaml` and the `devices` entry in `docker-compose.yaml`.
+4. If you use Zigbee, make sure that the adapter has coordinator firmware. Zigbee2MQTT describes [how to flash CC2652 adapters](https://www.zigbee2mqtt.io/guide/adapters/zstack.html), and Electrolama has [instructions for the zzh](https://support.electrolama.com/radio-docs/). Then check that the adapter is `/dev/ttyUSB0`. If it is not, set `ZIGBEE_DEVICE` in `.env`. Leave the port in `configuration.yaml` as it is.
 
    ```sh
    ls -l /dev/serial/by-id/
@@ -182,12 +179,6 @@ sudo docker compose version
 ```sh
 cd ~/smart-gateway
 sudo docker compose up --detach
-```
-
-To leave out a service you do not need, name only the others, for example without Zigbee:
-
-```sh
-sudo docker compose up --detach mqtt-gateway resource-monitor
 ```
 
 The services start again by themselves after a reboot.
@@ -215,6 +206,25 @@ The services start again by themselves after a reboot.
 
    This page has no password, so keep port 8080 inside your home network.
 
+## 7. Turn on automatic updates
+
+`gateway-updater` checks every night between 3:00 and 3:30 whether `firmware/docker-compose.yaml` changed on `master`, and applies it. If a changed service does not work, it restores the previous version. The [gateway-updater README](../firmware/gateway-updater/README.md) describes this in detail.
+
+Anyone who can change `master` can then run software on your gateway, so protect your GitHub account with two-factor authentication.
+
+```sh
+cp ~/smart-gateway-repo/firmware/docker-compose.updater.yaml ~/smart-gateway/
+cd ~/smart-gateway
+sudo docker compose -f docker-compose.updater.yaml up --detach
+```
+
+Home Assistant should now list `Updater - <name>`. Start the first update by hand and watch it, then stop the log with Ctrl+C:
+
+```sh
+sudo docker kill --signal HUP gateway-updater
+sudo docker logs --tail 20 -f gateway-updater
+```
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -224,6 +234,6 @@ The services start again by themselves after a reboot.
 | `resource-monitor` keeps restarting, or logs `Cannot connect to the broker` | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
 | `mqtt-gateway` runs, but no CAN messages get through | `can0` was not up when the service started. Fix the interface, then run `sudo docker compose restart mqtt-gateway`. |
 | `zigbee2mqtt` does not start | The adapter is missing or has another device name |
-| A bind mount error from Docker | A configuration file from step 4 is missing, or the paths do not match your user name |
+| A bind mount error from Docker | A configuration file from step 4 is missing, or you did not start Docker Compose in `~/smart-gateway` |
 
 For updates and daily operation, see [Operate](../README.md#operate) in the main README.

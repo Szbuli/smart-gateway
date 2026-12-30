@@ -1,0 +1,121 @@
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"sync"
+	"time"
+
+	paho "github.com/eclipse/paho.mqtt.golang"
+)
+
+type mqttClient struct {
+	client   paho.Client
+	settings Settings
+	version  string
+
+	mutex sync.Mutex
+	last  []byte
+}
+
+func connectMQTT(settings Settings, version string) *mqttClient {
+	m := &mqttClient{settings: settings, version: version}
+	options := paho.NewClientOptions().
+		AddBroker("tls://"+settings.Host+":"+settings.Port).
+		SetClientID("gateway-updater-"+settings.DeviceName).
+		SetUsername(settings.Username).
+		SetPassword(settings.Password).
+		SetWill(m.topic("status"), "offline", 0, true).
+		SetConnectRetry(true).
+		SetConnectRetryInterval(30 * time.Second).
+		SetMaxReconnectInterval(time.Minute).
+		SetOnConnectHandler(func(paho.Client) {
+			log.Print("connected to the broker")
+			m.publishAll()
+		}).
+		SetConnectionLostHandler(func(_ paho.Client, err error) {
+			log.Printf("connection to the broker lost: %v", err)
+		})
+	m.client = paho.NewClient(options)
+	m.client.Connect()
+	return m
+}
+
+func (m *mqttClient) connected() bool {
+	return m.client.IsConnectionOpen()
+}
+
+func (m *mqttClient) report(result Result) {
+	payload, err := json.Marshal(map[string]string{
+		"state":   result.State,
+		"message": result.Message,
+		"time":    time.Now().Format(time.RFC3339),
+	})
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	m.mutex.Lock()
+	m.last = payload
+	m.mutex.Unlock()
+	if m.connected() {
+		m.publish(m.topic("update"), payload)
+	}
+}
+
+func (m *mqttClient) close() {
+	m.publish(m.topic("status"), []byte("offline"))
+	m.client.Disconnect(500)
+}
+
+func (m *mqttClient) publishAll() {
+	name := "Updater - " + m.settings.DeviceName
+	device := map[string]string{
+		"identifiers":  name,
+		"name":         name,
+		"model":        "Updater",
+		"manufacturer": "zbl",
+		"sw_version":   m.version,
+	}
+	m.publishConfig("binary_sensor", "status", map[string]any{
+		"device":       device,
+		"device_class": "connectivity",
+		"payload_on":   "online",
+		"payload_off":  "offline",
+	})
+	m.publishConfig("sensor", "update", map[string]any{
+		"device":                device,
+		"icon":                  "mdi:update",
+		"value_template":        "{{ value_json.state }}",
+		"json_attributes_topic": m.topic("update"),
+	})
+	m.publish(m.topic("status"), []byte("online"))
+
+	m.mutex.Lock()
+	last := m.last
+	m.mutex.Unlock()
+	if last != nil {
+		m.publish(m.topic("update"), last)
+	}
+}
+
+func (m *mqttClient) publishConfig(component, object string, config map[string]any) {
+	topic := m.topic(object)
+	config["unique_id"] = topic
+	config["name"] = topic
+	config["state_topic"] = topic
+	payload, err := json.Marshal(config)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	m.publish("homeassistant/"+component+"/gateway-updater_"+m.settings.DeviceName+"/"+object+"/config", payload)
+}
+
+func (m *mqttClient) publish(topic string, payload []byte) {
+	m.client.Publish(topic, 0, true, payload)
+}
+
+func (m *mqttClient) topic(name string) string {
+	return m.settings.BaseTopic + m.settings.DeviceName + "/gateway-updater/" + name
+}
