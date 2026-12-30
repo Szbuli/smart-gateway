@@ -17,7 +17,7 @@ The code targets Java 11, so do not use newer language features, even though the
 - CAN to MQTT: `CanReceiveThread` → `Gateway.processIncomingCanMessage` → payload converter, `HeartBeatService` or `DiscoveryManager` → `MqttManager`
 - MQTT to CAN: `MqttListener` (HiveMQ callback) → `Gateway.processIncomingMqttMessage` → `CanSendThread.sendCanQueue` → `CanSendThread`
 
-The gateway subscribes to every topic in `config.csv` except the `config/*` rows, using `noLocal` so that it does not receive its own messages.
+The gateway subscribes to every topic in `config.csv` except the `config/*` rows, using `noLocal` so that it does not receive its own messages. It also asks the broker not to send retained messages: otherwise every start would write old settings and counter values back to the devices.
 
 `HeartBeatService` opens a separate MQTT connection for each CAN device, so that each has its own last will. If the gateway dies, the broker marks every device offline.
 

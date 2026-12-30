@@ -50,6 +50,8 @@ Each row maps one CAN topic ID to one MQTT topic.
 | `converter` | how the payload is translated, see below |
 | `retain` | whether messages from CAN are published to MQTT as retained |
 
+The gateway forwards only new MQTT messages to CAN, never retained ones. If you change a device setting while the gateway is stopped, set it again afterwards.
+
 | Converter | CAN payload | MQTT payload |
 |---|---|---|
 | `uint8ToOnOff` | 1 byte, 0 or non-zero | `OFF` or `ON` |
