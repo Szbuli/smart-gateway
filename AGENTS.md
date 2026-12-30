@@ -18,10 +18,10 @@ Two subprojects contain code, and each has its own `AGENTS.md`. Read it before y
 
 ## Versions
 
-The image version is set by the `docker buildx` tag and pinned in `firmware/docker-compose.yaml`. The version reported to Home Assistant is separate: `Main.VERSION` in the gateway and `sw_version` in `ha_discovery.py`.
+A git tag such as `mqtt-gateway-v1.0.3` is the only source of a version. `.github/workflows/images.yml` uses it for the image tag and passes it to the build as `VERSION`. The services read it from `APP_VERSION` and report it to Home Assistant, so never write a version into the code. `firmware/docker-compose.yaml` pins the released versions: raise them only after the image is published.
 
 ## Boundaries
 
 - Never commit `mqtt.properties`, `settings.ini` or `configuration.yaml`. They hold credentials and are git-ignored. When you add a setting, add it to the matching example file with a placeholder value.
-- Do not push Docker images or deploy to the Pi unless asked.
+- Do not push release tags or Docker images, or deploy to the Pi unless asked.
 - The firmware of the CAN devices is not in this repository. CAN IDs, payload layouts and byte order are a contract with it, described in [docs/can-protocol.md](docs/can-protocol.md). `config.csv` is the authoritative ID list. Ask before changing any of these.

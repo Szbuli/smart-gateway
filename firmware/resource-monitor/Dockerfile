@@ -1,4 +1,4 @@
-FROM python:3.9.2 AS builder
+FROM python:3.9-bookworm AS builder
 
 RUN pip install pipenv
 
@@ -11,10 +11,10 @@ WORKDIR /usr/src
 
 RUN pipenv sync
 
-FROM python:3.9.2-slim AS runtime
+FROM python:3.9-slim-bookworm AS runtime
 
-RUN apt-get update -y
-RUN apt-get install -y python3-rpi.gpio
+ARG VERSION=dev
+ENV APP_VERSION=$VERSION
 
 RUN mkdir -v /usr/src/.venv
 

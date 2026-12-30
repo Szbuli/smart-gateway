@@ -12,6 +12,9 @@ RUN sh gradlew shadowJar
 
 FROM ibm-semeru-runtimes:open-17-jre AS runtime
 
+ARG VERSION=dev
+ENV APP_VERSION=$VERSION
+
 COPY --from=build /usr/src/app/build/libs/mqtt-gateway.jar /usr/src/mqtt-gateway.jar
 COPY --from=build /usr/src/app/config.csv /usr/src/config.csv
 COPY --from=build /usr/src/app/deviceTypes.json /usr/src/deviceTypes.json
