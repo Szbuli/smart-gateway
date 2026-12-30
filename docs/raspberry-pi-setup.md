@@ -1,0 +1,197 @@
+# Set up a gateway on a Raspberry Pi
+
+This guide takes you from an empty SD card to a running gateway.
+
+> **Status: draft.** The CAN settings come from a gateway in use. The complete procedure has not yet been tried on a freshly installed Pi.
+
+## Before you start
+
+You need:
+
+- a 64-bit capable Raspberry Pi; a Zero 2 W is enough
+- an SD card, and a computer to write it
+- the header board from [`board/`](../board), if you use CAN devices
+- a Zigbee USB adapter, if you use Zigbee devices
+- the host name, port, user name and password of your MQTT broker
+
+The broker must accept TLS connections with a certificate from a public authority such as Let's Encrypt. The services reject self-signed certificates.
+
+Choose a short, unique name for each gateway, such as `house`. This guide writes it as `<name>`.
+
+## 1. Install the operating system
+
+1. Start [Raspberry Pi Imager](https://www.raspberrypi.com/software/) and choose your Pi, then **Raspberry Pi OS Lite (64-bit)**. The 32-bit version does not work, because the images are built only for 64-bit ARM.
+2. In the customisation step, set:
+   - the host name, for example `rpi-<name>`
+   - the user name `pi`, because the compose file uses paths under `/home/pi`; step 4 covers other names
+   - the Wi-Fi network, unless you use a cable
+   - your time zone
+   - SSH access, preferably with a public key
+3. Write the card, start the Pi with it and log in:
+
+   ```sh
+   ssh pi@rpi-<name>.local
+   ```
+
+4. Update the system:
+
+   ```sh
+   sudo apt update && sudo apt full-upgrade -y
+   sudo apt install -y git
+   sudo reboot
+   ```
+
+Give the Pi a fixed address in your router, so that you can always find it.
+
+## 2. Set up the CAN interface
+
+Skip this step if the gateway has no CAN devices.
+
+1. Turn off the Pi, fit the header board and turn the Pi on again.
+2. Add these lines to the end of `/boot/firmware/config.txt`, under an `[all]` line. On Debian 11 and older the file is `/boot/config.txt`.
+
+   ```ini
+   dtparam=spi=on
+   dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=12
+   ```
+
+3. Create a service that brings the interface up at every boot. The bit rate has to match your CAN devices.
+
+   ```sh
+   sudo tee /etc/systemd/system/can0.service > /dev/null <<'EOF'
+   [Unit]
+   Description=Bring up the can0 interface
+   BindsTo=sys-subsystem-net-devices-can0.device
+   After=sys-subsystem-net-devices-can0.device
+   Before=docker.service
+
+   [Service]
+   Type=oneshot
+   RemainAfterExit=yes
+   ExecStart=/sbin/ip link set can0 up type can bitrate 500000
+   ExecStart=/sbin/ip link set can0 txqueuelen 400
+   ExecStop=/sbin/ip link set can0 down
+
+   [Install]
+   WantedBy=multi-user.target
+   EOF
+   sudo systemctl enable can0.service
+   sudo reboot
+   ```
+
+4. Check the interface. The output should contain `state ERROR-ACTIVE` and `bitrate 500000`:
+
+   ```sh
+   ip -details link show can0
+   ```
+
+5. Check that messages arrive from the devices. Stop with Ctrl+C.
+
+   ```sh
+   sudo apt install -y can-utils
+   candump can0
+   ```
+
+## 3. Install Docker
+
+Follow [Docker's instructions for Debian](https://docs.docker.com/engine/install/debian/#install-using-the-repository), which also apply to the 64-bit Raspberry Pi OS. Include the `docker-compose-plugin` package. Then check both:
+
+```sh
+sudo docker run --rm hello-world
+sudo docker compose version
+```
+
+## 4. Create the configuration
+
+1. Download the repository and copy the files you need:
+
+   ```sh
+   git clone --depth 1 https://github.com/Szbuli/smart-gateway.git ~/smart-gateway-repo
+   mkdir -p ~/smart-gateway/mqtt-gateway ~/smart-gateway/resource-monitor ~/smart-gateway/zigbee2mqtt
+   cd ~/smart-gateway-repo/firmware
+   cp docker-compose.yaml ~/smart-gateway/
+   cp mqtt-gateway/mqtt.example.properties ~/smart-gateway/mqtt-gateway/mqtt.properties
+   cp resource-monitor/settings.ini.example ~/smart-gateway/resource-monitor/settings.ini
+   cp zigbee2mqtt/configuration.CC2652R.example.yaml ~/smart-gateway/zigbee2mqtt/configuration.yaml
+   cd ~/smart-gateway
+   chmod 600 mqtt-gateway/mqtt.properties resource-monitor/settings.ini zigbee2mqtt/configuration.yaml
+   ```
+
+2. If your user name is not `pi`, correct the paths in the compose file:
+
+   ```sh
+   sed -i "s#/home/pi/#$HOME/#" docker-compose.yaml
+   ```
+
+3. Edit the three configuration files, for example with `nano`. Fill in the broker details in each, and set the name:
+
+   | File | Set |
+   |---|---|
+   | `mqtt-gateway/mqtt.properties` | `gatewayName=<name>` |
+   | `resource-monitor/settings.ini` | `deviceName = <name>` |
+   | `zigbee2mqtt/configuration.yaml` | `base_topic: zigbee2mqtt/<name>` |
+
+   Leave the sensors in `settings.ini` off. The compose file does not yet give the container access to them.
+
+4. If you use Zigbee, check that the adapter is `/dev/ttyUSB0`. If it is not, change the port in `configuration.yaml` and the `devices` entry in `docker-compose.yaml`.
+
+   ```sh
+   ls -l /dev/serial/by-id/
+   ```
+
+5. Check that the Pi reaches the broker and trusts its certificate. The result should be `Verify return code: 0 (ok)`:
+
+   ```sh
+   openssl s_client -connect <broker>:8883 -servername <broker> </dev/null 2>/dev/null | grep 'Verify return code'
+   ```
+
+## 5. Start the services
+
+```sh
+cd ~/smart-gateway
+sudo docker compose up --detach
+```
+
+To leave out a service you do not need, name only the others, for example without Zigbee:
+
+```sh
+sudo docker compose up --detach mqtt-gateway resource-monitor
+```
+
+The services start again by themselves after a reboot.
+
+## 6. Check the result
+
+1. All services should be `Up`, and stay so for a few minutes:
+
+   ```sh
+   sudo docker compose ps
+   ```
+
+2. The logs should show that the services connected to the broker: `connected to mqtt` from `mqtt-gateway` and `Connected with result code 0` from `resource-monitor`.
+
+   ```sh
+   sudo docker compose logs --tail 50
+   ```
+
+3. In Home Assistant, the MQTT integration should list `Mqtt gateway - <name>` and `Resource monitor - <name>`.
+4. To add Zigbee devices, open `http://rpi-<name>.local:8080` and pair them. Then set `permit_join: false` in `zigbee2mqtt/configuration.yaml` and restart the service:
+
+   ```sh
+   sudo docker compose restart zigbee2mqtt
+   ```
+
+   This page has no password, so keep port 8080 inside your home network.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `can0` does not exist | The lines in `config.txt` are missing or under the wrong section. Check `sudo dmesg \| grep mcp251`. |
+| `can0` is up, but `candump` shows nothing | Wrong bit rate, wiring or termination |
+| `resource-monitor` keeps restarting | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
+| `mqtt-gateway` runs, but no CAN messages get through | `can0` was not up when the service started. Fix the interface, then run `sudo docker compose restart mqtt-gateway`. |
+| `zigbee2mqtt` does not start | The adapter is missing or has another device name |
+| A bind mount error from Docker | A configuration file from step 4 is missing, or the paths do not match your user name |
+
+For updates and daily operation, see [Operate](../README.md#operate) in the main README.
