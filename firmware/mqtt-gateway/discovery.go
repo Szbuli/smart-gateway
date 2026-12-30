@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -65,7 +66,7 @@ func (g *Gateway) publishDiscovery(route Route, entityType string, message Messa
 	if len(data) != 6 && len(data) != 8 {
 		return fmt.Errorf("a discovery message cannot have %d bytes", len(data))
 	}
-	stateID := readUint16(data[4:])
+	stateID := binary.BigEndian.Uint16(data[4:])
 	state := g.Routes.byID(stateID)
 	if state == nil {
 		return fmt.Errorf("unknown state topic ID %d", stateID)
@@ -79,7 +80,7 @@ func (g *Gateway) publishDiscovery(route Route, entityType string, message Messa
 	stateTopic := state.topicFor(message.DeviceID)
 	entity := newEntity(stateTopic, g.canDevice(message))
 	if len(data) == 8 {
-		availabilityID := readUint16(data[6:])
+		availabilityID := binary.BigEndian.Uint16(data[6:])
 		availability := g.Routes.byID(availabilityID)
 		if availability == nil {
 			return fmt.Errorf("unknown availability topic ID %d", availabilityID)

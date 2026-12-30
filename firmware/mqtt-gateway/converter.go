@@ -41,10 +41,10 @@ var converters = map[string]converter{
 	},
 	"uint16ToNumber": {
 		size:   2,
-		toMQTT: func(data []byte) string { return strconv.Itoa(int(readUint16(data))) },
+		toMQTT: func(data []byte) string { return strconv.Itoa(int(binary.BigEndian.Uint16(data))) },
 		toCAN: func(payload string) ([]byte, error) {
 			number, err := strconv.ParseUint(payload, 10, 16)
-			return []byte{byte(number), byte(number >> 8)}, err
+			return binary.LittleEndian.AppendUint16(nil, uint16(number)), err
 		},
 	},
 	"uint64ToNumber": {
@@ -55,9 +55,4 @@ var converters = map[string]converter{
 			return binary.BigEndian.AppendUint64(nil, uint64(number)), err
 		},
 	},
-}
-
-// The high byte is ignored on purpose, see AGENTS.md.
-func readUint16(data []byte) uint16 {
-	return uint16(data[1])
 }

@@ -56,7 +56,7 @@ Each row maps one CAN topic ID to one MQTT topic.
 |---|---|---|
 | `uint8ToOnOff` | 1 byte, 0 or non-zero | `OFF` or `ON` |
 | `uint8ToNumber` | 1 byte | decimal number up to 255 |
-| `uint16ToNumber` | 2 bytes | decimal number up to 65535 |
+| `uint16ToNumber` | 2 bytes; big-endian from the devices, little-endian to them | decimal number up to 65535 |
 | `uint64ToNumber` | 8 bytes, big-endian | decimal number |
 | `heartbeat` | ignored | `online`; `offline` after about 70 seconds of silence |
 | `config/<type>` | device description | Home Assistant discovery JSON |

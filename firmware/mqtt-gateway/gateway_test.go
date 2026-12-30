@@ -83,6 +83,7 @@ func TestCANToMQTT(t *testing.T) {
 		{15, []byte{7}, sensorTopic + "state", "ON", false},
 		{30, []byte{200}, sensorTopic + "config", "200", true},
 		{14, []byte{0, 47}, "smarthome/alarm_controller/config", "47", false},
+		{14, []byte{1, 2}, "smarthome/alarm_controller/config", "258", false},
 		{80, []byte{0, 0, 0, 0, 0, 0, 1, 2}, sensorTopic + "count", "258", false},
 	} {
 		receive(gateway, test.topicID, test.data...)
@@ -330,6 +331,20 @@ func TestDiscoveryOfEachEntityType(t *testing.T) {
 		if got := discovery(t, message); message.topic != test.topic || !message.retain || !reflect.DeepEqual(got, test.want) {
 			t.Errorf("got %s %s", message.topic, message.payload)
 		}
+	}
+}
+
+func TestDiscoveryOfTopicIDsAbove255(t *testing.T) {
+	gateway, mqtt := newTestGateway(t)
+	gateway.Routes = append(gateway.Routes,
+		Route{TopicID: 300, Topic: "device/${deviceId}/state", Converter: "uint8ToOnOff"},
+		Route{TopicID: 301, Topic: "device/${deviceId}/status", Converter: heartbeat})
+	receive(gateway, 50, 1, 2, 3, 1, 1, 44, 1, 45)
+	message := mqtt.only(t)
+	config := discovery(t, message)
+	if message.topic != "homeassistant/binary_sensor/alarm_controller_101/sensor_300/config" ||
+		config["state_topic"] != "device/101/state" || config["availability_topic"] != "device/101/status" {
+		t.Errorf("got %s %s", message.topic, message.payload)
 	}
 }
 

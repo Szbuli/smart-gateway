@@ -44,7 +44,7 @@ The Pi Zero 2 W has 512 MB for all services, so keep the memory use low. The MQT
 
 [docs/can-protocol.md](../../docs/can-protocol.md) describes the frames and the discovery payload. `config.csv` is the authoritative list of topic IDs and payload types; other lists, including the device firmware, have to follow it.
 
-**uint16 values are unreliable above 255.** `readUint16` drops the high byte, and the `uint16ToNumber` converter writes little-endian while the reader expects big-endian. The byte order that the devices use is not confirmed, so ask before fixing either side. Until then keep CAN topic IDs at 255 or below, because discovery messages carry them as uint16.
+**uint16 values have a different byte order in each direction.** The devices send them big-endian, but read the device ID that the gateway sends on topics 14 and 100 little-endian. The firmware of both controllers does this, so do not make the two directions of `uint16ToNumber` equal.
 
 `set_count` must not be retained: the broker would send the last count when the gateway starts, and the device would lose what it counted in the meantime.
 

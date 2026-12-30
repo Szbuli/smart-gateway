@@ -29,6 +29,8 @@ The bus runs at 500 kbit/s. Every message is a data frame with a 29-bit extended
 
 The payload depends on the `converter` column. The [mqtt-gateway README](../firmware/mqtt-gateway/README.md#configcsv) describes the value converters.
 
+The new device ID that the gateway sends on topics 14 and 100 is little-endian. Every other number of more than one byte is big-endian.
+
 A device announces each of its entities to Home Assistant with a discovery message (`config/*` converters):
 
 | Bytes | Meaning |
