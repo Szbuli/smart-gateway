@@ -48,9 +48,7 @@ Each row maps one CAN topic ID to one MQTT topic.
 | `can-id` | CAN topic ID, unique in the file |
 | `mqtt-topic` | MQTT topic; may contain `${deviceId}`, and `${sensorId}` in discovery topics |
 | `converter` | how the payload is translated, see below |
-| `retain` | whether messages from CAN are published to MQTT as retained |
-
-The gateway forwards only new MQTT messages to CAN, never retained ones. If you change a device setting while the gateway is stopped, set it again afterwards.
+| `retain` | whether messages from CAN are published to MQTT as retained; for the topic of a Home Assistant `number`, also whether Home Assistant publishes it as retained |
 
 | Converter | CAN payload | MQTT payload |
 |---|---|---|
