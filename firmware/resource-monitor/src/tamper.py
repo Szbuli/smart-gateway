@@ -38,5 +38,11 @@ class Tamper:
                 time.sleep(0.3)
                 if self.tamper_event_happened != tamper_state:
                     self.tamper_event_happened = tamper_state
-                    self.mqtt.publishWithBaseTopic(mqtt_topics.tamperTopic,
-                                                   "OFF" if tamper_state == 1 else "ON")
+                    self.publish()
+
+    def publish(self):
+        if self.tamper_event_happened is None:
+            return
+
+        self.mqtt.publishWithBaseTopic(mqtt_topics.tamperTopic,
+                                       "OFF" if self.tamper_event_happened == 1 else "ON")

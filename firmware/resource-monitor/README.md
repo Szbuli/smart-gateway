@@ -14,7 +14,7 @@ All topics are under `<baseTopic><deviceName>/resource-monitor/`.
 | INA219 | `voltage` (V), `current` (A), `power` (W) | `ina219` |
 | Tamper switch, GPIO 17 (BCM) | `tamper` (`ON` when the pin is low, otherwise `OFF`) | `tamper` |
 
-Readings are published every 60 seconds, the tamper state when it changes.
+Readings are published every 60 seconds, the tamper state when it changes and after every connection to the broker. If the broker is not available, the service keeps trying to connect.
 
 ## Configuration
 

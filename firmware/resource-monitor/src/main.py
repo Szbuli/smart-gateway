@@ -35,27 +35,28 @@ def start():
                                config['mqtt']['baseTopic'])
 
     ha_discovery = HaDiscovery(mqtt_manager, deviceName)
-    ha_discovery.registerSelfConnectivity()
+    mqtt_manager.addConnectListener(ha_discovery.registerSelfConnectivity)
 
     global rpi_status
     rpi_status = RpiStatus(mqtt_manager)
-    ha_discovery.registerRpiStatus()
+    mqtt_manager.addConnectListener(ha_discovery.registerRpiStatus)
 
     if config.getboolean('sensors', 'bme280'):
         global bme_280
         bme_280 = BME280(mqtt_manager)
-        ha_discovery.registerTemperature()
+        mqtt_manager.addConnectListener(ha_discovery.registerTemperature)
 
     if config.getboolean('sensors', 'tamper'):
         global tamper
         tamper = Tamper(mqtt_manager)
         tamper.start()
-        ha_discovery.registerTamper()
+        mqtt_manager.addConnectListener(ha_discovery.registerTamper)
+        mqtt_manager.addConnectListener(tamper.publish)
 
     if config.getboolean('sensors', 'ina219'):
         global ina219
         ina219 = INA219(mqtt_manager)
-        ha_discovery.registerPower()
+        mqtt_manager.addConnectListener(ha_discovery.registerPower)
 
     tl.start()
     publish_loop()
