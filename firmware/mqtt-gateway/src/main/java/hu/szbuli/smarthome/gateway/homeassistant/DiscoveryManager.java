@@ -44,7 +44,8 @@ public class DiscoveryManager {
     haDiscoveryTopic.injectValues("deviceId", deviceId);
     haDiscoveryTopic.injectValues("sensorId", canStateTopicId);
 
-    MqttTopic stateTopic = new MqttTopic(can2Mqtt.get(canStateTopicId).getMqttTopic());
+    ConversionConfig stateConfig = can2Mqtt.get(canStateTopicId);
+    MqttTopic stateTopic = new MqttTopic(stateConfig.getMqttTopic());
     stateTopic.injectValues("deviceId", deviceId);
 
     int deviceTypeId = NumberUtils.uint8ToInteger(data[3]);
@@ -52,7 +53,7 @@ public class DiscoveryManager {
 
     HADeviceConfig deviceConfig = getDeviceConfig(deviceId, deviceTypeId, version);
 
-    HAEntityConfig entityConfig = createSpecificEntityConfig(type, stateTopic);
+    HAEntityConfig entityConfig = createSpecificEntityConfig(type, stateTopic, stateConfig.isRetain());
     entityConfig.setDevice(deviceConfig);
 
     if (data.length > 6) {
@@ -82,7 +83,8 @@ public class DiscoveryManager {
         && NumberUtils.uint8ToInteger(data[0]) == 0;
   }
 
-  private HAEntityConfig createSpecificEntityConfig(String type, MqttTopic stateTopic) {
+  private HAEntityConfig createSpecificEntityConfig(String type, MqttTopic stateTopic,
+      boolean retainState) {
     switch (type) {
       case "switch":
         HASwitchConfig haSwitchConfig = new HASwitchConfig();
@@ -108,6 +110,7 @@ public class DiscoveryManager {
         haNumberConfig.setCommandTopic(stateTopic.getTopic());
         haNumberConfig.setStateTopic(stateTopic.getTopic());
         haNumberConfig.setMode("box");
+        haNumberConfig.setRetain(retainState);
         return haNumberConfig;
       default:
         throw new IllegalArgumentException("invalid config type " + type);

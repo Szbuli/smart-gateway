@@ -21,7 +21,7 @@ Three subprojects contain code, and each has its own `AGENTS.md`. Read it before
 
 `firmware/<service>/VERSION` is the only source of a service's version: the image tag, the git tag and the version in Home Assistant all come from it. `firmware/docker-compose.yaml` is separate. It holds the released version that the gateways should run, and `gateway-updater` installs every change of it on `master` the next night.
 
-Raise `VERSION` in every pull request that changes what is in the image. Merging it to `master` publishes the image. Change the compose file in a separate pull request, after the new image is published.
+Raise `VERSION` in every pull request that changes what is in the image. Merging it to `master` publishes the image. The compose file can change in the same pull request, because the gateways install it only at night, when the image is already published.
 
 ## Boundaries
 

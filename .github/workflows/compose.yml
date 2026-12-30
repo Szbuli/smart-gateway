@@ -22,6 +22,11 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           for image in $(docker compose config --images); do
-            docker manifest inspect "$image" > /dev/null
-            echo "$image"
+            service="$(basename "${image%:*}")"
+            if [ "$image" = "szbuli/$service:$(cat "$service/VERSION" 2> /dev/null | tr -d "\r\n")" ]; then
+              echo "$image: version in this repository"
+            else
+              docker manifest inspect "$image" > /dev/null
+              echo "$image: already published"
+            fi
           done

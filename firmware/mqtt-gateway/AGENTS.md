@@ -29,6 +29,8 @@ The gateway subscribes to every topic in `config.csv` except the `config/*` rows
 
 **uint16 values are unreliable above 255.** `NumberUtils.uint16ToInteger` drops the high byte, and `numberToUint16` writes little-endian while the reader expects big-endian. The byte order that the devices use is not confirmed, so ask before fixing either side. Until then keep CAN topic IDs at 255 or below, because discovery messages carry them as uint16.
 
+`set_count` must not be retained: the broker would send the last count when the gateway starts, and the device would lose what it counted in the meantime.
+
 ## Common changes
 
 - **New entity on an existing device:** add rows to `config.csv`: one for the state topic and, if none fits, one for discovery. No code change is needed.
