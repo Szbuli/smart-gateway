@@ -20,11 +20,17 @@ type mqttClient struct {
 
 func connectMQTT(settings Settings, version string) *mqttClient {
 	m := &mqttClient{settings: settings, version: version}
-	options := paho.NewClientOptions().
-		AddBroker("tls://"+settings.Host+":"+settings.Port).
-		SetClientID("gateway-updater-"+settings.DeviceName).
-		SetUsername(settings.Username).
-		SetPassword(settings.Password).
+	m.client = paho.NewClient(m.options())
+	m.client.Connect()
+	return m
+}
+
+func (m *mqttClient) options() *paho.ClientOptions {
+	return paho.NewClientOptions().
+		AddBroker("tls://"+m.settings.Host+":"+m.settings.Port).
+		SetClientID("gateway-updater-"+m.settings.DeviceName).
+		SetUsername(m.settings.Username).
+		SetPassword(m.settings.Password).
 		SetWill(m.topic("status"), "offline", 0, true).
 		SetConnectRetry(true).
 		SetConnectRetryInterval(30 * time.Second).
@@ -36,9 +42,6 @@ func connectMQTT(settings Settings, version string) *mqttClient {
 		SetConnectionLostHandler(func(_ paho.Client, err error) {
 			log.Printf("connection to the broker lost: %v", err)
 		})
-	m.client = paho.NewClient(options)
-	m.client.Connect()
-	return m
 }
 
 func (m *mqttClient) connected() bool {

@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,6 +31,12 @@ const (
 	rejectedFile = "docker-compose.rejected"
 )
 
+const (
+	allowedRestarts = 1
+	checksPerPeriod = 12
+	maxCheckPeriods = 4
+)
+
 type Result struct {
 	State   string
 	Message string
@@ -37,10 +45,10 @@ type Result struct {
 type Docker interface {
 	Validate(file string) error
 	Pull(file string) error
-	Up(file string) error
+	Up(file, service string) error
 	Services(file string) ([]string, error)
 	ContainerID(file, service string) (string, error)
-	Running(id string) (running bool, restarts int, err error)
+	State(id string) (status string, restarts int, err error)
 	Logs(id string) (string, error)
 }
 
@@ -92,8 +100,11 @@ func (u *Updater) Run() Result {
 		return failed("cannot save the previous compose file", err)
 	}
 
-	problem := u.apply(latest, before)
+	problem := u.apply(before)
 	if problem == nil {
+		if err := os.WriteFile(u.path(currentFile), latest, 0o644); err != nil {
+			return failed("cannot replace the compose file", err)
+		}
 		os.Remove(u.path(rejectedFile))
 		return Result{StateUpdated, "all changed services work"}
 	}
@@ -102,61 +113,75 @@ func (u *Updater) Run() Result {
 	if err := os.WriteFile(u.path(rejectedFile), []byte(latestHash), 0o644); err != nil {
 		log.Printf("cannot remember the rejected version: %v", err)
 	}
-	if err := u.replaceAndStart(current); err != nil {
+	if err := u.restore(); err != nil {
 		return failed(problem.Error()+", and the previous version could not be restored", err)
 	}
 	return Result{StateRolledBack, problem.Error()}
 }
 
-func (u *Updater) apply(compose []byte, before map[string]string) error {
-	if err := u.replaceAndStart(compose); err != nil {
-		return err
-	}
-	u.Sleep(u.CheckTime)
-
-	after, err := u.containers(currentFile)
-	if err != nil {
-		return err
-	}
-	for service, id := range after {
+func (u *Updater) apply(before map[string]string) error {
+	for _, service := range slices.Sorted(maps.Keys(before)) {
+		if err := u.Docker.Up(newFile, service); err != nil {
+			log.Print(err)
+			return fmt.Errorf("%s could not be started", service)
+		}
+		id, err := u.Docker.ContainerID(newFile, service)
+		if err != nil {
+			return err
+		}
 		if id != "" && id == before[service] {
 			continue
 		}
-		if err := u.check(service, id); err != nil {
+		log.Printf("started the new version of %s", service)
+		if err := u.waitUntilStable(service, id); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (u *Updater) replaceAndStart(compose []byte) error {
-	if err := os.WriteFile(u.path(currentFile), compose, 0o644); err != nil {
-		return err
-	}
-	if err := u.Docker.Up(currentFile); err != nil {
-		log.Print(err)
-		return errors.New("docker compose up failed")
-	}
-	return nil
-}
-
-func (u *Updater) check(service, id string) error {
-	if id == "" {
-		return fmt.Errorf("%s was not started", service)
-	}
-	running, restarts, err := u.Docker.Running(id)
+func (u *Updater) restore() error {
+	services, err := u.Docker.Services(currentFile)
 	if err != nil {
 		return err
 	}
-	if !running || restarts > 0 {
-		logs, err := u.Docker.Logs(id)
-		if err != nil {
-			logs = err.Error()
-		}
-		log.Printf("last messages of %s:\n%s", service, lastLines(logs, 30))
-		return fmt.Errorf("%s does not run stably", service)
+	slices.Sort(services)
+	var problems []error
+	for _, service := range services {
+		problems = append(problems, u.Docker.Up(currentFile, service))
 	}
-	return nil
+	return errors.Join(problems...)
+}
+
+func (u *Updater) waitUntilStable(service, id string) error {
+	if id == "" {
+		return fmt.Errorf("%s was not started", service)
+	}
+	stableChecks, knownRestarts := 0, 0
+	for range checksPerPeriod * maxCheckPeriods {
+		u.Sleep(u.CheckTime / checksPerPeriod)
+		status, restarts, err := u.Docker.State(id)
+		if err != nil {
+			return err
+		}
+		if restarts > allowedRestarts || (status != "running" && status != "restarting") {
+			break
+		}
+		if status == "running" && restarts == knownRestarts {
+			stableChecks++
+		} else {
+			stableChecks, knownRestarts = 0, restarts
+		}
+		if stableChecks == checksPerPeriod {
+			return nil
+		}
+	}
+	logs, err := u.Docker.Logs(id)
+	if err != nil {
+		logs = err.Error()
+	}
+	log.Printf("last messages of %s:\n%s", service, lastLines(logs, 30))
+	return fmt.Errorf("%s does not run stably", service)
 }
 
 func (u *Updater) containers(file string) (map[string]string, error) {

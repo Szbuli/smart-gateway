@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"fmt"
 	"log"
 	"math/rand/v2"
 	"os"
@@ -24,29 +25,38 @@ const (
 )
 
 func main() {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
+	if err := serve(gatewayDir, signals); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func serve(dir string, signals <-chan os.Signal) error {
 	version := strings.TrimSpace(versionFile)
 	log.Printf("gateway-updater %s", version)
 
-	settings, err := readSettings(filepath.Join(gatewayDir, "resource-monitor", "settings.ini"))
+	settings, err := readSettings(filepath.Join(dir, "resource-monitor", "settings.ini"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	docker, err := newComposeDocker(gatewayDir)
+	checkTime, err := durationOr("CHECK_TIME", 3*time.Minute)
 	if err != nil {
-		log.Fatal(err)
+		return err
+	}
+	docker, err := newComposeDocker(dir)
+	if err != nil {
+		return err
 	}
 	mqtt := connectMQTT(settings, version)
 
 	updater := &Updater{
-		Dir:       gatewayDir,
+		Dir:       dir,
 		URL:       envOr("COMPOSE_URL", defaultURL),
 		Docker:    docker,
-		CheckTime: durationOr("CHECK_TIME", 3*time.Minute),
+		CheckTime: checkTime,
 		Sleep:     time.Sleep,
 	}
-
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 
 	for {
 		next := nextUpdate(time.Now(), rand.N(maxRandomDelay))
@@ -56,7 +66,7 @@ func main() {
 		case s := <-signals:
 			if s != syscall.SIGHUP {
 				mqtt.close()
-				return
+				return nil
 			}
 		case <-time.After(time.Until(next)):
 		}
@@ -82,14 +92,14 @@ func envOr(name, fallback string) string {
 	return fallback
 }
 
-func durationOr(name string, fallback time.Duration) time.Duration {
+func durationOr(name string, fallback time.Duration) (time.Duration, error) {
 	value := os.Getenv(name)
 	if value == "" {
-		return fallback
+		return fallback, nil
 	}
 	duration, err := time.ParseDuration(value)
 	if err != nil {
-		log.Fatalf("%s: %v", name, err)
+		return 0, fmt.Errorf("%s: %w", name, err)
 	}
-	return duration
+	return duration, nil
 }
