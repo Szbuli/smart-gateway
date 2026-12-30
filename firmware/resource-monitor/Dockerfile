@@ -13,15 +13,12 @@ RUN pipenv sync
 
 FROM python:3.9-slim-bookworm AS runtime
 
-ARG VERSION=dev
-ENV APP_VERSION=$VERSION
-
 RUN mkdir -v /usr/src/.venv
 
 COPY --from=builder /usr/src/.venv/ /usr/src/.venv/
 ENV PATH="/usr/src/.venv/bin:$PATH"
 
-ADD src /usr/src/
+ADD src VERSION /usr/src/
 
 WORKDIR /usr/src/
 

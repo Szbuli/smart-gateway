@@ -3,6 +3,7 @@ package hu.szbuli.smarthome.rpi.mqtt.proxy;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.Optional;
 import java.util.Properties;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.CommandLineParser;
@@ -23,8 +24,9 @@ import hu.szbuli.smarthome.mqtt.MqttManager;
 
 public class Main {
 
+  // Set in the manifest of the jar, so it is missing when started from an IDE
   public static final String VERSION =
-      System.getenv().getOrDefault("APP_VERSION", "dev");
+      Optional.ofNullable(Main.class.getPackage().getImplementationVersion()).orElse("dev");
 
   public static void main(String[] args) throws IOException, ParseException {
     Options options = new Options();

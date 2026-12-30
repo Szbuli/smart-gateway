@@ -1,6 +1,6 @@
 import json
-import os
 import mqtt_topics
+import version
 
 
 class HaDiscovery:
@@ -10,7 +10,7 @@ class HaDiscovery:
         self.deviceConfig = {
             'model': 'Resource monitor',
             'manufacturer': 'zbl',
-            'sw_version': os.environ.get('APP_VERSION', 'dev'),
+            'sw_version': version.read(),
             'identifiers': 'Resource monitor - ' + deviceName,
             'name': 'Resource monitor - ' + deviceName
         }
