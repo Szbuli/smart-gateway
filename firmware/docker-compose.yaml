@@ -8,33 +8,35 @@ services:
   resource-monitor:
     container_name: resource-monitor
     logging: *logging
-    image: szbuli/resource-monitor:1.0.0
+    image: szbuli/resource-monitor:1.0.1
     restart: unless-stopped
     volumes:
       - type: bind
-        source: /home/pi/smart-gateway/resource-monitor/settings.ini
+        source: ./resource-monitor/settings.ini
         target: /usr/src/settings.ini
   mqtt-gateway:
     container_name: mqtt-gateway
+    profiles: [can]
     logging: *logging
     image: szbuli/mqtt-gateway:1.0.2
     restart: unless-stopped
     network_mode: host
     volumes:
       - type: bind
-        source: /home/pi/smart-gateway/mqtt-gateway/mqtt.properties
+        source: ./mqtt-gateway/mqtt.properties
         target: /usr/src/mqtt.properties
   zigbee2mqtt:
     container_name: zigbee2mqtt
+    profiles: [zigbee]
     logging: *logging
     restart: unless-stopped
-    image: koenkk/zigbee2mqtt:1.36.1
+    image: koenkk/zigbee2mqtt:1.42.0
     volumes:
-      - /home/pi/smart-gateway/zigbee2mqtt:/app/data
+      - ./zigbee2mqtt:/app/data
       - /run/udev:/run/udev:ro
     ports:
       - 8080:8080
     environment:
       - TZ=Europe/Budapest
     devices:
-      - /dev/ttyUSB0:/dev/ttyUSB0
+      - ${ZIGBEE_DEVICE:-/dev/ttyUSB0}:/dev/ttyUSB0

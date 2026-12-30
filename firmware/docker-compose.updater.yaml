@@ -1,0 +1,18 @@
+name: smart-gateway-updater
+
+services:
+  gateway-updater:
+    container_name: gateway-updater
+    image: szbuli/gateway-updater:1.0.0
+    restart: unless-stopped
+    stop_grace_period: 5m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      - TZ=Europe/Budapest
+    volumes:
+      - .:/gateway
+      - /var/run/docker.sock:/var/run/docker.sock

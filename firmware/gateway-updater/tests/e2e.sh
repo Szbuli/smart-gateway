@@ -1,0 +1,98 @@
+#!/bin/bash
+set -euo pipefail
+image="$1"
+work="$(mktemp -d)"
+gateway="$work/house"
+chmod 755 "$work"
+
+cleanup() {
+  docker logs gateway-updater 2>&1 | tail -60
+  docker rm --force gateway-updater broker web house-service house-can > /dev/null 2>&1 || true
+  docker network rm e2e house_default > /dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+compose() {
+  local version="$1" command="$2"
+  cat << F
+services:
+  resource-monitor:
+    container_name: house-service
+    image: busybox:1.37
+    restart: unless-stopped
+    init: true
+    command: ["sh", "-c", "$command"]
+    environment: ["MARKER=$version"]
+    volumes: ["./resource-monitor/settings.ini:/settings.ini:ro"]
+  can-service:
+    container_name: house-can
+    profiles: [can]
+    image: busybox:1.37
+    init: true
+    command: ["sleep", "3600"]
+  unused:
+    profiles: [zigbee]
+    image: busybox:1.37
+F
+}
+works="grep -q deviceName /settings.ini && sleep 3600"
+
+mkdir -p "$gateway/resource-monitor" "$work/www" "$work/broker"
+echo "COMPOSE_PROFILES=can" > "$gateway/.env"
+printf '[mqtt]\nhost = broker\nport = 8883\nusername = user\npassword = secret\nbaseTopic = test/\n[rpi]\ndeviceName = house\n' > "$gateway/resource-monitor/settings.ini"
+compose v1 "$works" | tee "$gateway/docker-compose.yaml" > "$work/www/docker-compose.yaml"
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=broker -addext subjectAltName=DNS:broker,DNS:localhost \
+  -keyout "$work/broker/key.pem" -out "$work/broker/cert.pem" 2> /dev/null
+chmod 644 "$work"/broker/*
+printf 'listener 8883\ncertfile /mosquitto/config/cert.pem\nkeyfile /mosquitto/config/key.pem\nallow_anonymous true\n' > "$work/broker/mosquitto.conf"
+
+docker network create e2e > /dev/null
+docker run --detach --name broker --network e2e -v "$work/broker:/mosquitto/config:ro" eclipse-mosquitto:2 > /dev/null
+docker run --detach --name web --network e2e -v "$work/www:/www:ro" busybox:1.37 httpd -f -h /www > /dev/null
+(cd "$gateway" && docker compose up --detach)
+docker run --detach --name gateway-updater --network e2e -v "$gateway:/gateway" -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$work/broker/cert.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem -e CHECK_TIME=10s \
+  -e COMPOSE_URL=http://web/docker-compose.yaml "$image" > /dev/null
+
+wait_for() {
+  local seconds="$1"; shift
+  local end=$((SECONDS + seconds))
+  until "$@"; do
+    [ "$SECONDS" -lt "$end" ] || { echo "timeout: $*"; exit 1; }
+    sleep 1
+  done
+}
+waiting_updates() { docker logs gateway-updater 2>&1 | grep -c 'next update at' || true; }
+more_updates_than() { [ "$(waiting_updates)" -gt "$1" ]; }
+topic() { docker exec broker mosquitto_sub -h localhost -p 8883 --cafile /mosquitto/config/cert.pem -t "$1" -C 1 -W 5; }
+connected() { docker logs gateway-updater 2>&1 | grep 'connected to the broker' > /dev/null; }
+
+update() {
+  local expected_state="$1" expected_version="$2" before marker
+  before="$(waiting_updates)"
+  docker kill --signal HUP gateway-updater > /dev/null
+  wait_for 90 more_updates_than "$before"
+  topic test/house/gateway-updater/update | tee /dev/stderr | grep "\"state\":\"$expected_state\"" > /dev/null
+  marker="$(docker inspect -f '{{.State.Status}} {{.Config.Env}}' house-service)"
+  [[ "$marker" == "running "*"MARKER=$expected_version"* ]] || { echo "unexpected container: $marker"; exit 1; }
+  echo "ok: $expected_state, running $expected_version"
+}
+
+wait_for 30 connected
+[ "$(topic test/house/gateway-updater/status)" = online ]
+topic homeassistant/sensor/gateway-updater_house/update/config
+
+update current v1
+compose v2 "$works" > "$work/www/docker-compose.yaml"
+update updated v2
+can="$(docker inspect -f '{{.Id}}' house-can)"
+compose v3 "echo broken; exit 1" > "$work/www/docker-compose.yaml"
+update "rolled back" v2
+update "rolled back" v2
+[ "$(docker inspect -f '{{.Id}}' house-can)" = "$can" ] || { echo "an unchanged service was replaced"; exit 1; }
+[ -z "$(docker compose --project-name house ps --all --quiet unused 2> /dev/null)" ]
+
+docker stop gateway-updater > /dev/null
+[ "$(topic test/house/gateway-updater/status)" = offline ]
+echo "all end-to-end tests passed"
