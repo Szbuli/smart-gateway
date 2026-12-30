@@ -18,7 +18,7 @@ services:
     container_name: mqtt-gateway
     profiles: [can]
     logging: *logging
-    image: szbuli/mqtt-gateway:1.0.2
+    image: szbuli/mqtt-gateway:1.0.3
     restart: unless-stopped
     network_mode: host
     volumes:

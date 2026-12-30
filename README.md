@@ -56,7 +56,7 @@ Each service has a `VERSION` file, which holds the version of its image. The ser
 
 1. Raise `VERSION` in the pull request that changes the service. GitHub Actions builds and tests the images of every such pull request, and warns if a service changed but its version is already published.
 2. Merge the pull request. GitHub Actions publishes the new version and `latest` to [Docker Hub](https://hub.docker.com/u/szbuli), and tags the commit, for example `resource-monitor-v1.0.1`.
-3. Set the version in `firmware/docker-compose.yaml` in another pull request. When it is merged, the gateways with [automatic updates](docs/raspberry-pi-setup.md#7-turn-on-automatic-updates) install it the next night. To try the image on one gateway first, see [Try another version](firmware/gateway-updater/README.md#try-another-version).
+3. Set the version in `firmware/docker-compose.yaml`, in the same pull request or in a later one. After the merge, the gateways with [automatic updates](docs/raspberry-pi-setup.md#7-turn-on-automatic-updates) install it the next night. To try the image on one gateway first, change this file later and see [Try another version](firmware/gateway-updater/README.md#try-another-version).
 
 Publishing needs a Docker Hub access token with write permission, stored in the repository as the Actions secret `DOCKERHUB_TOKEN`.
 
