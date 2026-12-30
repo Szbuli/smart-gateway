@@ -46,8 +46,8 @@ func (d *composeDocker) Pull(file string) error {
 	return err
 }
 
-func (d *composeDocker) Up(file string) error {
-	_, err := d.compose(file, "up", "--detach")
+func (d *composeDocker) Up(file, service string) error {
+	_, err := d.compose(file, "up", "--detach", service)
 	return err
 }
 
@@ -61,17 +61,17 @@ func (d *composeDocker) ContainerID(file, service string) (string, error) {
 	return strings.TrimSpace(output), err
 }
 
-func (d *composeDocker) Running(id string) (bool, int, error) {
+func (d *composeDocker) State(id string) (string, int, error) {
 	output, err := run("inspect", "-f", "{{json .}}", id)
 	if err != nil {
-		return false, 0, err
+		return "", 0, err
 	}
 	var container struct {
 		RestartCount int
 		State        struct{ Status string }
 	}
 	err = json.Unmarshal([]byte(output), &container)
-	return container.State.Status == "running", container.RestartCount, err
+	return container.State.Status, container.RestartCount, err
 }
 
 func (d *composeDocker) Logs(id string) (string, error) {
