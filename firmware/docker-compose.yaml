@@ -1,7 +1,14 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   resource-monitor:
     container_name: resource-monitor
-    image: szbuli/resource-monitor:latest
+    logging: *logging
+    image: szbuli/resource-monitor:1.0.0
     restart: unless-stopped
     volumes:
       - type: bind
@@ -9,7 +16,8 @@ services:
         target: /usr/src/settings.ini
   mqtt-gateway:
     container_name: mqtt-gateway
-    image: szbuli/mqtt-gateway:latest
+    logging: *logging
+    image: szbuli/mqtt-gateway:1.0.2
     restart: unless-stopped
     network_mode: host
     volumes:
@@ -18,6 +26,7 @@ services:
         target: /usr/src/mqtt.properties
   zigbee2mqtt:
     container_name: zigbee2mqtt
+    logging: *logging
     restart: unless-stopped
     image: koenkk/zigbee2mqtt:1.36.1
     volumes:
