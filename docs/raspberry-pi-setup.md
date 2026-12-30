@@ -221,7 +221,7 @@ The services start again by themselves after a reboot.
 |---|---|
 | `can0` does not exist | The lines in `config.txt` are missing or under the wrong section. Check `sudo dmesg \| grep mcp251`. |
 | `can0` is up, but `candump` shows nothing | Wrong bit rate, wiring or termination |
-| `resource-monitor` keeps restarting | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
+| `resource-monitor` keeps restarting, or logs `Cannot connect to the broker` | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
 | `mqtt-gateway` runs, but no CAN messages get through | `can0` was not up when the service started. Fix the interface, then run `sudo docker compose restart mqtt-gateway`. |
 | `zigbee2mqtt` does not start | The adapter is missing or has another device name |
 | A bind mount error from Docker | A configuration file from step 4 is missing, or the paths do not match your user name |
