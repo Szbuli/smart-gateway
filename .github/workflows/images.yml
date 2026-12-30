@@ -1,5 +1,6 @@
+# The VERSION file of a service is the version of its image.
 # Pull requests build and test both images without publishing them.
-# A tag such as resource-monitor-v1.0.1 publishes that version of one image.
+# On master, every version that is not on Docker Hub yet is published and tagged.
 name: Images
 
 on:
@@ -9,49 +10,72 @@ on:
       - firmware/mqtt-gateway/**
       - firmware/resource-monitor/**
   push:
-    tags:
-      - mqtt-gateway-v*
-      - resource-monitor-v*
+    branches:
+      - master
+    paths:
+      - .github/workflows/images.yml
+      - firmware/mqtt-gateway/**
+      - firmware/resource-monitor/**
 
 permissions:
   contents: read
+
+concurrency: images-${{ github.ref }}
 
 jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
-      services: ${{ steps.plan.outputs.services }}
-      version: ${{ steps.plan.outputs.version }}
+      images: ${{ steps.plan.outputs.images }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
-          TAG: ${{ github.ref_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            services='["mqtt-gateway","resource-monitor"]'
-            version=dev
-          else
-            services="[\"${TAG%-v*}\"]"
-            version="${TAG##*-v}"
+          images=()
+          for service in mqtt-gateway resource-monitor; do
+            dir="firmware/$service"
+            version="$(tr -d '\r\n' < "$dir/VERSION")"
             if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Tag $TAG has to end in a version such as 1.0.1"
+              echo "::error file=$dir/VERSION::'$version' is not a version such as 1.0.1"
               exit 1
             fi
-          fi
-          echo "services=$services" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+            status="$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://hub.docker.com/v2/repositories/szbuli/$service/tags/$version")"
+            case "$status" in
+              200) published=true ;;
+              404) published=false ;;
+              *) echo "::error::Docker Hub answered $status for $service $version"; exit 1 ;;
+            esac
+            echo "$service $version, already published: $published"
+
+            if [ "$EVENT" = pull_request ]; then
+              if $published && ! git diff --quiet "$BASE...HEAD" -- "$dir" ":(exclude)$dir/*.md" ":(exclude)$dir/tests"; then
+                echo "::warning file=$dir/VERSION::$service changed, but $version is already published. Raise VERSION to release the change."
+              fi
+            elif $published; then
+              continue
+            fi
+            images+=("{\"service\":\"$service\",\"version\":\"$version\"}")
+          done
+          echo "images=[$(IFS=,; echo "${images[*]}")]" >> "$GITHUB_OUTPUT"
 
   image:
     needs: plan
+    if: needs.plan.outputs.images != '[]'
     runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.plan.outputs.services) }}
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
     env:
       IMAGE: szbuli/${{ matrix.service }}
-      VERSION: ${{ needs.plan.outputs.version }}
+      VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -74,18 +98,21 @@ jobs:
         with:
           context: firmware/${{ matrix.service }}
           platforms: linux/arm64
-          build-args: VERSION=${{ env.VERSION }}
           load: true
           tags: ${{ env.IMAGE }}:test
 
-      - name: Check the version in the image
+      - name: Check the version in the mqtt-gateway image
+        if: matrix.service == 'mqtt-gateway'
         run: |
-          actual="$(docker run --rm --entrypoint printenv "$IMAGE:test" APP_VERSION)"
-          [ "$actual" = "$VERSION" ]
+          container="$(docker create "$IMAGE:test")"
+          docker cp "$container:/usr/src/mqtt-gateway.jar" "$RUNNER_TEMP/mqtt-gateway.jar"
+          docker rm "$container"
+          unzip -p "$RUNNER_TEMP/mqtt-gateway.jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $VERSION"
 
       - name: Test resource-monitor in the image
         if: matrix.service == 'resource-monitor'
         run: |
+          [ "$(docker run --rm "$IMAGE:test" python -c 'import version; print(version.read())')" = "$VERSION" ]
           docker run --rm -v "$PWD/firmware/resource-monitor/tests:/usr/tests:ro" "$IMAGE:test" \
             python -B -m unittest discover -s /usr/tests
           # The hardware libraries refuse to start anywhere but on a Pi, so check
@@ -112,8 +139,23 @@ jobs:
         with:
           context: firmware/${{ matrix.service }}
           platforms: linux/arm64
-          build-args: VERSION=${{ env.VERSION }}
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}
             ${{ env.IMAGE }}:latest
+
+  tag:
+    needs: [plan, image]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGES: ${{ needs.plan.outputs.images }}
+        run: |
+          for tag in $(jq -r '.[] | "\(.service)-v\(.version)"' <<< "$IMAGES"); do
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          done

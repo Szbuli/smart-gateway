@@ -51,25 +51,19 @@ sudo docker compose restart zigbee2mqtt      # restart one service
 
 ## Release images
 
-GitHub Actions builds the images. Every pull request that changes a service builds and tests both images without publishing them.
+Each service has a `VERSION` file, which holds the version of its image. The service also reports this version to Home Assistant.
 
-To release a new version of one service, tag the commit on `master` with the service name and the version:
-
-```sh
-git tag resource-monitor-v1.0.1
-git push origin resource-monitor-v1.0.1
-```
-
-This publishes `szbuli/resource-monitor:1.0.1` and `:latest` to Docker Hub. The service reports the same version to Home Assistant. Then set the new version in `firmware/docker-compose.yaml`.
+1. Raise `VERSION` in the pull request that changes the service. GitHub Actions builds and tests the images of every such pull request, and warns if a service changed but its version is already published.
+2. Merge the pull request. GitHub Actions publishes the new version and `latest` to [Docker Hub](https://hub.docker.com/u/szbuli), and tags the commit, for example `resource-monitor-v1.0.1`.
+3. Try the new image on one gateway.
+4. Set the version in `firmware/docker-compose.yaml`, so that the other gateways get it at their next update.
 
 Publishing needs a Docker Hub access token with write permission, stored in the repository as the Actions secret `DOCKERHUB_TOKEN`.
 
-### Build an image by hand
-
-Run this in the directory of the service. Without the build argument, the service reports its version as `dev`.
+To build an image by hand, run this in the directory of the service:
 
 ```sh
-docker buildx build --platform linux/arm64 --build-arg VERSION=<version> -t szbuli/<service>:<version> .
+docker buildx build --platform linux/arm64 -t szbuli/<service>:test .
 ```
 
 ## License

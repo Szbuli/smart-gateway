@@ -11,6 +11,8 @@ plugins {
 	id "com.github.johnrengelman.shadow" version "8.1.1"
 }
 
+version = file('VERSION').text.trim()
+
 // In this section you declare where to find the dependencies of your project
 repositories {
    mavenCentral()
@@ -52,7 +54,8 @@ test {
 
 jar {
 	manifest {
-		attributes 'Main-Class': 'hu.szbuli.smarthome.rpi.mqtt.proxy.Main'
+		attributes 'Main-Class': 'hu.szbuli.smarthome.rpi.mqtt.proxy.Main',
+			'Implementation-Version': project.version
 	}
 }
 
