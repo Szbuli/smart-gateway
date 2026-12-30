@@ -88,11 +88,16 @@ jobs:
         run: |
           docker run --rm -v "$PWD/firmware/resource-monitor/tests:/usr/tests:ro" "$IMAGE:test" \
             python -B -m unittest discover -s /usr/tests
-          # RPi.GPIO itself can be imported only on a Pi
+          # The hardware libraries refuse to start anywhere but on a Pi, so check
+          # that they are installed and that the RPi.GPIO binary loads.
           docker run --rm "$IMAGE:test" python -c "
-          import importlib.util
-          import adafruit_bme280, adafruit_ina219, gpiozero, timeloop
-          assert importlib.util.find_spec('RPi.GPIO')"
+          from importlib.util import find_spec
+          for name in ('board', 'busio', 'adafruit_bme280', 'adafruit_ina219', 'gpiozero', 'timeloop'):
+              assert find_spec(name), name
+          try:
+              import RPi.GPIO
+          except RuntimeError as e:
+              assert 'Raspberry Pi' in str(e), e"
 
       - name: Log in to Docker Hub
         if: github.event_name == 'push'
