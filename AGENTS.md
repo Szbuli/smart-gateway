@@ -24,4 +24,4 @@ The image version is set by the `docker buildx` tag and pinned in `firmware/dock
 
 - Never commit `mqtt.properties`, `settings.ini` or `configuration.yaml`. They hold credentials and are git-ignored. When you add a setting, add it to the matching example file with a placeholder value.
 - Do not push Docker images or deploy to the Pi unless asked.
-- The firmware of the CAN devices is not in this repository. CAN IDs, payload layouts and byte order are a contract with it: ask before changing them.
+- The firmware of the CAN devices is not in this repository. CAN IDs, payload layouts and byte order are a contract with it, described in [docs/can-protocol.md](docs/can-protocol.md). `config.csv` is the authoritative ID list. Ask before changing any of these.

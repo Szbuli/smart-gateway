@@ -26,17 +26,12 @@ flowchart LR
 | [firmware/resource-monitor](firmware/resource-monitor/README.md) | Python service that publishes Pi status and sensor readings |
 | [firmware/zigbee2mqtt](firmware/zigbee2mqtt) | Example configuration for the stock [Zigbee2MQTT](https://www.zigbee2mqtt.io/) image |
 | [firmware/docker-compose.yaml](firmware/docker-compose.yaml) | Runs the three services on the Pi |
-| [board](board) | Eagle schematic and layout of the Raspberry Pi header board |
-| [docs](docs) | Installation guide |
+| [board](board/README.md) | Eagle design files of the Raspberry Pi header board |
+| [docs](docs) | [Installation guide](docs/raspberry-pi-setup.md) and [CAN protocol](docs/can-protocol.md) |
 
 ## Hardware
 
-The header board in `board/` carries:
-
-- an MCP2515 CAN controller (8 MHz crystal) with an SN65HVD232 transceiver
-- a 12 V input with an ST1S10 step-down converter
-- an INA219 power monitor and a BME280 temperature and humidity sensor
-- an RFM69HCW radio footprint, which no software in this repository uses
+The [header board](board/README.md) powers the Pi from 12 V and connects it to the CAN bus. It also carries a power monitor and a temperature and humidity sensor.
 
 Zigbee needs a separate USB adapter. The example configuration is for a CC2652R and expects it at `/dev/ttyUSB0`.
 

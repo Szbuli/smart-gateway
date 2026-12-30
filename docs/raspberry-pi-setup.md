@@ -2,7 +2,7 @@
 
 This guide takes you from an empty SD card to a running gateway.
 
-> **Status: draft.** The CAN settings come from a gateway in use. The complete procedure has not yet been tried on a freshly installed Pi.
+> **Status: draft.** The CAN settings and wiring come from a gateway in use and its original notes. The complete procedure has not yet been tried on a freshly installed Pi.
 
 ## Before you start
 
@@ -10,8 +10,8 @@ You need:
 
 - a 64-bit capable Raspberry Pi; a Zero 2 W is enough
 - an SD card, and a computer to write it
-- the header board from [`board/`](../board), if you use CAN devices
-- a Zigbee USB adapter, if you use Zigbee devices
+- the [header board](../board/README.md), if you use CAN devices; an MCP2515 module with an 8 MHz crystal also works
+- a Zigbee USB adapter that [Zigbee2MQTT supports](https://www.zigbee2mqtt.io/guide/adapters/), if you use Zigbee devices; the example configuration is for a CC2652R stick such as the Electrolama zzh
 - the host name, port, user name and password of your MQTT broker
 
 The broker must accept TLS connections with a certificate from a public authority such as Let's Encrypt. The services reject self-signed certificates.
@@ -43,11 +43,35 @@ Choose a short, unique name for each gateway, such as `house`. This guide writes
 
 Give the Pi a fixed address in your router, so that you can always find it.
 
+### More swap on a Pi with 512 MB of memory
+
+Raspberry Pi OS based on Debian 13 sizes its swap itself. On Debian 12 and older, set it to 1000 MB, because the default is too small for three services. In `/etc/dphys-swapfile` set `CONF_SWAPSIZE=1000`, then run:
+
+```sh
+sudo dphys-swapfile swapoff
+sudo dphys-swapfile setup
+sudo dphys-swapfile swapon
+```
+
 ## 2. Set up the CAN interface
 
 Skip this step if the gateway has no CAN devices.
 
-1. Turn off the Pi, fit the header board and turn the Pi on again.
+1. Turn off the Pi, fit the header board and turn the Pi on again. If you use a separate MCP2515 module, wire it like this:
+
+   | Pi header pin | Signal | Module |
+   |---|---|---|
+   | 1 | 3.3 V | VCC of the MCP2515 |
+   | 2 | 5 V | VCC of the transceiver, see below |
+   | 6 | GND | GND |
+   | 19 | MOSI | SI |
+   | 21 | MISO | SO |
+   | 23 | SCLK | SCK |
+   | 24 | CE0 | CS |
+   | 32 | GPIO 12 | INT |
+
+   Many modules have a 5 V transceiver (TJA1050) on the same supply as the MCP2515. Do not simply power such a module from 5 V, because its outputs would then put 5 V on the Pi's 3.3 V pins. The transceiver needs its own 5 V supply wire.
+
 2. Add these lines to the end of `/boot/firmware/config.txt`, under an `[all]` line. On Debian 11 and older the file is `/boot/config.txt`.
 
    ```ini
@@ -85,11 +109,19 @@ Skip this step if the gateway has no CAN devices.
    ip -details link show can0
    ```
 
+   If `can0` does not exist, check whether the driver found the controller: `ls /sys/bus/spi/devices/spi0.0/net/` should list `can0`.
+
 5. Check that messages arrive from the devices. Stop with Ctrl+C.
 
    ```sh
    sudo apt install -y can-utils
    candump can0
+   ```
+
+   [CAN protocol](can-protocol.md) explains the IDs. To send a test frame, use an ID that no device listens to:
+
+   ```sh
+   cansend can0 456#43414E2054657374
    ```
 
 ## 3. Install Docker
@@ -133,7 +165,7 @@ sudo docker compose version
 
    Leave the sensors in `settings.ini` off. The compose file does not yet give the container access to them.
 
-4. If you use Zigbee, check that the adapter is `/dev/ttyUSB0`. If it is not, change the port in `configuration.yaml` and the `devices` entry in `docker-compose.yaml`.
+4. If you use Zigbee, make sure that the adapter has coordinator firmware. Zigbee2MQTT describes [how to flash CC2652 adapters](https://www.zigbee2mqtt.io/guide/adapters/zstack.html), and Electrolama has [instructions for the zzh](https://support.electrolama.com/radio-docs/). Then check that the adapter is `/dev/ttyUSB0`. If it is not, change the port in `configuration.yaml` and the `devices` entry in `docker-compose.yaml`.
 
    ```sh
    ls -l /dev/serial/by-id/

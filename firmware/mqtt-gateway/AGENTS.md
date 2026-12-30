@@ -25,18 +25,7 @@ The gateway subscribes to every topic in `config.csv` except the `config/*` rows
 
 ## CAN protocol
 
-Frames use 29-bit extended IDs: `(topicId << 16) | deviceId`. The topic ID is the `can-id` column of `config.csv`.
-
-Payload of a discovery message (`config/*` converters):
-
-| Bytes | Meaning |
-|---|---|
-| 0-2 | firmware version: major, minor, patch |
-| 3 | device type, looked up in `deviceTypes.json` |
-| 4-5 | CAN topic ID of the entity's state topic, big-endian; also used as `sensorId` |
-| 6-7 | optional: CAN topic ID of the availability topic, big-endian |
-
-A 0 in the first byte requests removal of the entity: the gateway publishes an empty discovery message.
+[docs/can-protocol.md](../../docs/can-protocol.md) describes the frames and the discovery payload. `config.csv` is the authoritative list of topic IDs and payload types; other lists, including the device firmware, have to follow it.
 
 **uint16 values are unreliable above 255.** `NumberUtils.uint16ToInteger` drops the high byte, and `numberToUint16` writes little-endian while the reader expects big-endian. The byte order that the devices use is not confirmed, so ask before fixing either side. Until then keep CAN topic IDs at 255 or below, because discovery messages carry them as uint16.
 
