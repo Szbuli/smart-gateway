@@ -1,0 +1,114 @@
+# Pull requests build and test both images without publishing them.
+# A tag such as resource-monitor-v1.0.1 publishes that version of one image.
+name: Images
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/images.yml
+      - firmware/mqtt-gateway/**
+      - firmware/resource-monitor/**
+  push:
+    tags:
+      - mqtt-gateway-v*
+      - resource-monitor-v*
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      services: ${{ steps.plan.outputs.services }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            services='["mqtt-gateway","resource-monitor"]'
+            version=dev
+          else
+            services="[\"${TAG%-v*}\"]"
+            version="${TAG##*-v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag $TAG has to end in a version such as 1.0.1"
+              exit 1
+            fi
+          fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: plan
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.plan.outputs.services) }}
+    env:
+      IMAGE: szbuli/${{ matrix.service }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Java
+        if: matrix.service == 'mqtt-gateway'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Test mqtt-gateway
+        if: matrix.service == 'mqtt-gateway'
+        working-directory: firmware/mqtt-gateway
+        run: sh gradlew test
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: firmware/${{ matrix.service }}
+          platforms: linux/arm64
+          build-args: VERSION=${{ env.VERSION }}
+          load: true
+          tags: ${{ env.IMAGE }}:test
+
+      - name: Check the version in the image
+        run: |
+          actual="$(docker run --rm --entrypoint printenv "$IMAGE:test" APP_VERSION)"
+          [ "$actual" = "$VERSION" ]
+
+      - name: Test resource-monitor in the image
+        if: matrix.service == 'resource-monitor'
+        run: |
+          docker run --rm -v "$PWD/firmware/resource-monitor/tests:/usr/tests:ro" "$IMAGE:test" \
+            python -B -m unittest discover -s /usr/tests
+          # RPi.GPIO itself can be imported only on a Pi
+          docker run --rm "$IMAGE:test" python -c "
+          import importlib.util
+          import adafruit_bme280, adafruit_ina219, gpiozero, timeloop
+          assert importlib.util.find_spec('RPi.GPIO')"
+
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          username: szbuli
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publish the image
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v7
+        with:
+          context: firmware/${{ matrix.service }}
+          platforms: linux/arm64
+          build-args: VERSION=${{ env.VERSION }}
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest

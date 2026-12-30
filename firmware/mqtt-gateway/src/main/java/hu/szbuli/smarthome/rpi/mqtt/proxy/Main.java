@@ -23,7 +23,8 @@ import hu.szbuli.smarthome.mqtt.MqttManager;
 
 public class Main {
 
-  public static final String VERSION = "0.0.1";
+  public static final String VERSION =
+      System.getenv().getOrDefault("APP_VERSION", "dev");
 
   public static void main(String[] args) throws IOException, ParseException {
     Options options = new Options();
