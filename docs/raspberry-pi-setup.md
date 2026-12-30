@@ -160,9 +160,9 @@ sudo docker compose version
    | `resource-monitor/settings.ini` | `deviceName = <name>` |
    | `zigbee2mqtt/configuration.yaml` | `base_topic: zigbee2mqtt/<name>` |
 
-   Leave the sensors in `settings.ini` off. The compose file does not yet give the container access to them.
+   If the Pi has a BME280, an INA219 or a tamper switch, turn it on in `settings.ini`. The BME280 and the INA219 also need I2C: `sudo raspi-config nonint do_i2c 0`.
 
-4. If you use Zigbee, make sure that the adapter has coordinator firmware. Zigbee2MQTT describes [how to flash CC2652 adapters](https://www.zigbee2mqtt.io/guide/adapters/zstack.html), and Electrolama has [instructions for the zzh](https://support.electrolama.com/radio-docs/). Then check that the adapter is `/dev/ttyUSB0`. If it is not, set `ZIGBEE_DEVICE` in `.env`. Leave the port in `configuration.yaml` as it is.
+4. If you use Zigbee, make sure that the adapter has coordinator firmware. Zigbee2MQTT describes [how to flash CC2652 adapters](https://www.zigbee2mqtt.io/guide/adapters/zstack.html), and Electrolama has [instructions for the zzh](https://support.electrolama.com/radio-docs/). Then check that the adapter is `/dev/ttyUSB0`. If it is not, set `ZIGBEE_DEVICE` in `.env`. Leave the port in `configuration.yaml` as it is. The example is for CC2652 adapters; for others, change [`adapter`](https://www.zigbee2mqtt.io/guide/configuration/adapter-settings.html), for example to `ember` for EFR32 adapters such as the Sonoff Dongle Plus V2.
 
    ```sh
    ls -l /dev/serial/by-id/
@@ -198,11 +198,7 @@ The services start again by themselves after a reboot.
    ```
 
 3. In Home Assistant, the MQTT integration should list `Mqtt gateway - <name>` and `Resource monitor - <name>`.
-4. To add Zigbee devices, open `http://rpi-<name>.local:8080` and pair them. Then set `permit_join: false` in `zigbee2mqtt/configuration.yaml` and restart the service:
-
-   ```sh
-   sudo docker compose restart zigbee2mqtt
-   ```
+4. To add Zigbee devices, open `http://rpi-<name>.local:8080` and select **Permit join**. New devices can join for about 4 minutes.
 
    This page has no password, so keep port 8080 inside your home network.
 

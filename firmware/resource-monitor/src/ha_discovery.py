@@ -39,6 +39,8 @@ class HaDiscovery:
             'diskUsage', mqtt_topics.rpiDiskUsageTopic, '%')
         self.registerHaSensorConfig(
             'averageLoad', mqtt_topics.rpiAverageLoadTopic, '%')
+        self.registerHaSensorConfig(
+            'ipAddress', mqtt_topics.rpiIpAddressTopic)
 
     def registerTemperature(self):
         self.registerHaSensorConfig(
@@ -46,7 +48,7 @@ class HaDiscovery:
         self.registerHaSensorConfig(
             'humidity', mqtt_topics.bme280HumidityTopic, '%', 'humidity')
 
-    def registerHaSensorConfig(self, sensorId, topic, uom, deviceClass=None):
+    def registerHaSensorConfig(self, sensorId, topic, uom=None, deviceClass=None):
         stateTopic = self.mqtt.getTopicWithBase(topic)
 
         entityConfig = {
@@ -55,9 +57,11 @@ class HaDiscovery:
             'unique_id': stateTopic,
             'platform': 'mqtt',
             'name': stateTopic,
-            'state_topic': stateTopic,
-            'unit_of_measurement': uom
+            'state_topic': stateTopic
         }
+
+        if uom is not None:
+            entityConfig['unit_of_measurement'] = uom
 
         if deviceClass is not None:
             entityConfig['device_class'] = deviceClass

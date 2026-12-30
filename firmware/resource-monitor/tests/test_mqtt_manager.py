@@ -46,6 +46,14 @@ class MqttManagerTest(unittest.TestCase):
         self.client.publish.assert_called_with(
             STATUS_TOPIC, 'online', 0, True)
 
+    def test_ip_address_is_the_local_end_of_the_broker_connection(self):
+        manager = self.createManager()
+        self.client.socket.return_value.getsockname.return_value = (
+            '192.0.2.10', 50000)
+        manager.publishIpAddress()
+        self.client.publish.assert_called_with(
+            'base/dev/resource-monitor/ip', '192.0.2.10', 0, True)
+
     def test_refused_connection_publishes_nothing(self):
         manager = self.createManager()
         listener = MagicMock()

@@ -51,6 +51,10 @@ class MqttManager:
         logging.debug("publish" + message)
         self.publish(self.getTopicWithBase(topic), message, qos, retain)
 
+    def publishIpAddress(self):
+        self.publishWithBaseTopic(mqtt_topics.rpiIpAddressTopic,
+                                  self.client.socket().getsockname()[0], retain=True)
+
     def getTopicWithBase(self, topic):
         return self.baseTopic + self.deviceName + '/resource-monitor/' + topic
 

@@ -8,8 +8,10 @@ services:
   resource-monitor:
     container_name: resource-monitor
     logging: *logging
-    image: szbuli/resource-monitor:1.0.1
+    image: szbuli/resource-monitor:1.1.0
     restart: unless-stopped
+    network_mode: host
+    privileged: true
     volumes:
       - type: bind
         source: ./resource-monitor/settings.ini
@@ -30,7 +32,7 @@ services:
     profiles: [zigbee]
     logging: *logging
     restart: unless-stopped
-    image: koenkk/zigbee2mqtt:1.42.0
+    image: koenkk/zigbee2mqtt:2.3.0
     volumes:
       - ./zigbee2mqtt:/app/data
       - /run/udev:/run/udev:ro
