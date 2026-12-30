@@ -40,6 +40,7 @@ def start():
     global rpi_status
     rpi_status = RpiStatus(mqtt_manager)
     mqtt_manager.addConnectListener(ha_discovery.registerRpiStatus)
+    mqtt_manager.addConnectListener(mqtt_manager.publishIpAddress)
 
     if config.getboolean('sensors', 'bme280'):
         global bme_280
