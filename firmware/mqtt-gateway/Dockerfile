@@ -1,21 +1,18 @@
-FROM ibm-semeru-runtimes:open-17-jdk AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
-ADD gradlew build.gradle VERSION /usr/src/app/
-ADD gradle /usr/src/app/gradle
-ADD lib /usr/src/app/lib
-ADD src /usr/src/app/src
-ADD config.csv deviceTypes.json  /usr/src/app/
+ARG TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go VERSION ./
+RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /mqtt-gateway .
 
-WORKDIR /usr/src/app/
+FROM scratch AS runtime
 
-RUN sh gradlew shadowJar
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /mqtt-gateway /usr/src/mqtt-gateway
+COPY config.csv deviceTypes.json /usr/src/
 
-FROM ibm-semeru-runtimes:open-17-jre AS runtime
+WORKDIR /usr/src
 
-COPY --from=build /usr/src/app/build/libs/mqtt-gateway.jar /usr/src/mqtt-gateway.jar
-COPY --from=build /usr/src/app/config.csv /usr/src/config.csv
-COPY --from=build /usr/src/app/deviceTypes.json /usr/src/deviceTypes.json
-
-WORKDIR /usr/src/app/
-
-ENTRYPOINT ["java", "-jar", "/usr/src/mqtt-gateway.jar", "--mqtt", "/usr/src/mqtt.properties", "--gateway", "/usr/src/config.csv", "--deviceTypes", "/usr/src/deviceTypes.json"]
+ENTRYPOINT ["./mqtt-gateway"]
