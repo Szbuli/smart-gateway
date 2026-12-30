@@ -38,12 +38,11 @@ func main() {
 	mqtt := connectMQTT(settings, version)
 
 	updater := &Updater{
-		Dir:             gatewayDir,
-		URL:             envOr("COMPOSE_URL", defaultURL),
-		Docker:          docker,
-		BrokerReachable: mqtt.connected,
-		CheckTime:       durationOr("CHECK_TIME", 3*time.Minute),
-		Sleep:           time.Sleep,
+		Dir:       gatewayDir,
+		URL:       envOr("COMPOSE_URL", defaultURL),
+		Docker:    docker,
+		CheckTime: durationOr("CHECK_TIME", 3*time.Minute),
+		Sleep:     time.Sleep,
 	}
 
 	signals := make(chan os.Signal, 1)

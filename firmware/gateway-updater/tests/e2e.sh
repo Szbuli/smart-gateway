@@ -35,7 +35,7 @@ services:
     image: busybox:1.37
 F
 }
-works="echo Connected with result code 0; grep -q deviceName /settings.ini && sleep 3600"
+works="grep -q deviceName /settings.ini && sleep 3600"
 
 mkdir -p "$gateway/resource-monitor" "$work/www" "$work/broker"
 echo "COMPOSE_PROFILES=can" > "$gateway/.env"

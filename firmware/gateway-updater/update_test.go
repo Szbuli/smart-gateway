@@ -57,12 +57,7 @@ func (f *fakeDocker) Running(id string) (bool, int, error) {
 	return id != "stopped", 0, nil
 }
 
-func (f *fakeDocker) Logs(id string) (string, error) {
-	if id == "silent" {
-		return "starting", nil
-	}
-	return "INFO:root:Connected with result code 0", nil
-}
+func (f *fakeDocker) Logs(string) (string, error) { return "", nil }
 
 type gateway struct {
 	*testing.T
@@ -70,12 +65,11 @@ type gateway struct {
 	updater *Updater
 	master  string
 	online  bool
-	broker  bool
 }
 
 func newGateway(t *testing.T, master string) *gateway {
 	dir := t.TempDir()
-	g := &gateway{T: t, docker: &fakeDocker{dir: dir, running: "old"}, master: master, online: true, broker: true}
+	g := &gateway{T: t, docker: &fakeDocker{dir: dir, running: "old"}, master: master, online: true}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if !g.online {
 			w.WriteHeader(http.StatusBadGateway)
@@ -84,11 +78,10 @@ func newGateway(t *testing.T, master string) *gateway {
 	}))
 	t.Cleanup(server.Close)
 	g.updater = &Updater{
-		Dir:             dir,
-		URL:             server.URL,
-		Docker:          g.docker,
-		BrokerReachable: func() bool { return g.broker },
-		Sleep:           func(time.Duration) {},
+		Dir:    dir,
+		URL:    server.URL,
+		Docker: g.docker,
+		Sleep:  func(time.Duration) {},
 	}
 	for file, content := range map[string]string{".env": "", currentFile: "old"} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
@@ -134,7 +127,7 @@ func TestWorkingUpdate(t *testing.T) {
 }
 
 func TestBrokenVersionsAreRolledBack(t *testing.T) {
-	for _, version := range []string{"crash", "stopped", "silent", "no-start"} {
+	for _, version := range []string{"crash", "stopped", "no-start"} {
 		t.Run(version, func(t *testing.T) {
 			g := newGateway(t, version)
 			g.expect(StateRolledBack, "old")
@@ -159,15 +152,6 @@ func TestMissingImage(t *testing.T) {
 	g.docker.noImage = true
 	g.expect(StateFailed, "old")
 	g.docker.noImage = false
-	g.expect(StateUpdated, "good")
-}
-
-func TestBrokerDown(t *testing.T) {
-	g := newGateway(t, "good")
-	g.broker = false
-	g.expect(StateFailed, "old")
-	g.expectUps(0)
-	g.broker = true
 	g.expect(StateUpdated, "good")
 }
 

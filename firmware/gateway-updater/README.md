@@ -9,9 +9,9 @@ Every night between 3:00 and 3:30 it downloads the compose file. If the file cha
 1. downloads the new images while the old versions keep running
 2. replaces the file on the gateway and the services that changed
 3. watches these services for three minutes
-4. restores the previous file if one of them does not run stably, or does not connect to the broker
+4. restores the previous file if one of them stops or restarts
 
-It does not try a failed version of the file again, but waits for the next change. It postpones the update while the broker is not reachable.
+It does not try a failed version of the file again, but waits for the next change.
 
 The updater does not update itself, because replacing its own container would interrupt the update.
 

@@ -29,11 +29,6 @@ const (
 	rejectedFile = "docker-compose.rejected"
 )
 
-var connectedMessages = map[string]string{
-	"resource-monitor": "Connected with result code 0",
-	"mqtt-gateway":     "connected to mqtt",
-}
-
 type Result struct {
 	State   string
 	Message string
@@ -50,12 +45,11 @@ type Docker interface {
 }
 
 type Updater struct {
-	Dir             string
-	URL             string
-	Docker          Docker
-	BrokerReachable func() bool
-	CheckTime       time.Duration
-	Sleep           func(time.Duration)
+	Dir       string
+	URL       string
+	Docker    Docker
+	CheckTime time.Duration
+	Sleep     func(time.Duration)
 }
 
 func (u *Updater) Run() Result {
@@ -86,9 +80,6 @@ func (u *Updater) Run() Result {
 	}
 	if err := u.Docker.Validate(newFile); err != nil {
 		return failed("the compose file is not valid", err)
-	}
-	if !u.BrokerReachable() {
-		return failed("the broker is not reachable, trying again next time", nil)
 	}
 	if err := u.Docker.Pull(newFile); err != nil {
 		return failed("cannot download the images", err)
@@ -157,17 +148,13 @@ func (u *Updater) check(service, id string) error {
 	if err != nil {
 		return err
 	}
-	logs, err := u.Docker.Logs(id)
-	if err != nil {
-		return err
-	}
 	if !running || restarts > 0 {
+		logs, err := u.Docker.Logs(id)
+		if err != nil {
+			logs = err.Error()
+		}
 		log.Printf("last messages of %s:\n%s", service, lastLines(logs, 30))
 		return fmt.Errorf("%s does not run stably", service)
-	}
-	if message, ok := connectedMessages[service]; ok && !strings.Contains(logs, message) {
-		log.Printf("last messages of %s:\n%s", service, lastLines(logs, 30))
-		return fmt.Errorf("%s did not connect to the broker", service)
 	}
 	return nil
 }
@@ -204,9 +191,7 @@ func (u *Updater) path(file string) string {
 }
 
 func failed(message string, err error) Result {
-	if err != nil {
-		log.Printf("%s: %v", message, err)
-	}
+	log.Printf("%s: %v", message, err)
 	return Result{StateFailed, message}
 }
 
