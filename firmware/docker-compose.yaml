@@ -20,7 +20,7 @@ services:
     container_name: mqtt-gateway
     profiles: [can]
     logging: *logging
-    image: szbuli/mqtt-gateway:1.0.3
+    image: szbuli/mqtt-gateway:1.1.0
     restart: unless-stopped
     network_mode: host
     volumes:
@@ -32,7 +32,7 @@ services:
     profiles: [zigbee]
     logging: *logging
     restart: unless-stopped
-    image: koenkk/zigbee2mqtt:2.3.0
+    image: koenkk/zigbee2mqtt:2.14.4
     volumes:
       - ./zigbee2mqtt:/app/data
       - /run/udev:/run/udev:ro
