@@ -6,13 +6,13 @@ import (
 	"strconv"
 )
 
-type converter struct {
+type Converter struct {
 	size   int
 	toMQTT func(data []byte) string
 	toCAN  func(payload string) ([]byte, error)
 }
 
-var converters = map[string]converter{
+var converters = map[string]Converter{
 	"uint8ToOnOff": {
 		size: 1,
 		toMQTT: func(data []byte) string {

@@ -15,11 +15,14 @@ const (
 	offline = "offline"
 
 	gatewayModel = "Mqtt gateway"
+
+	discoverySize                 = 6
+	discoverySizeWithAvailability = 8
 )
 
 var entityTypes = []string{"switch", "binary_sensor", "connectivity_status", "sensor", "number"}
 
-type device struct {
+type Device struct {
 	Identifiers  string `json:"identifiers"`
 	Name         string `json:"name"`
 	Model        string `json:"model,omitempty"`
@@ -28,18 +31,18 @@ type device struct {
 	ViaDevice    string `json:"via_device,omitempty"`
 }
 
-type numberOptions struct {
+type NumberOptions struct {
 	Mode   string `json:"mode"`
 	Retain bool   `json:"retain"`
 	Min    int64  `json:"min"`
 	Max    int64  `json:"max"`
 }
 
-type entity struct {
+type Entity struct {
 	UniqueID          string `json:"unique_id"`
 	Name              string `json:"name"`
 	Platform          string `json:"platform"`
-	Device            device `json:"device"`
+	Device            Device `json:"device"`
 	DeviceClass       string `json:"device_class,omitempty"`
 	AvailabilityTopic string `json:"availability_topic,omitempty"`
 	StateTopic        string `json:"state_topic,omitempty"`
@@ -47,79 +50,114 @@ type entity struct {
 	PayloadOn         string `json:"payload_on,omitempty"`
 	PayloadOff        string `json:"payload_off,omitempty"`
 	Unit              string `json:"unit_of_measurement,omitempty"`
-	*numberOptions
+	*NumberOptions
 }
 
-func newEntity(topic string, device device) entity {
-	return entity{UniqueID: topic, Name: topic, Platform: "mqtt", Device: device}
+func newEntity(topic string, device Device) Entity {
+	return Entity{UniqueID: topic, Name: topic, Platform: "mqtt", Device: device}
 }
 
-func (e entity) withConnectivity() entity {
+func (e Entity) withConnectivity() Entity {
 	e.DeviceClass = "connectivity"
 	e.PayloadOn = online
 	e.PayloadOff = offline
 	return e
 }
 
-func (g *Gateway) publishDiscovery(route Route, entityType string, message Message) error {
-	data := message.Data
-	if len(data) != 6 && len(data) != 8 {
-		return fmt.Errorf("a discovery message cannot have %d bytes", len(data))
+type DiscoveryRequest struct {
+	major, minor, patch uint8
+	deviceTypeID        uint8
+	stateTopicID        uint16
+	hasAvailability     bool
+	availabilityTopicID uint16
+}
+
+func parseDiscoveryRequest(data []byte) (DiscoveryRequest, error) {
+	if len(data) != discoverySize && len(data) != discoverySizeWithAvailability {
+		return DiscoveryRequest{}, fmt.Errorf("a discovery message cannot have %d bytes", len(data))
 	}
-	stateID := binary.BigEndian.Uint16(data[4:])
-	state := g.Routes.byID(stateID)
+	request := DiscoveryRequest{
+		major:        data[0],
+		minor:        data[1],
+		patch:        data[2],
+		deviceTypeID: data[3],
+		stateTopicID: binary.BigEndian.Uint16(data[4:]),
+	}
+	if len(data) == discoverySizeWithAvailability {
+		request.hasAvailability = true
+		request.availabilityTopicID = binary.BigEndian.Uint16(data[6:])
+	}
+	return request, nil
+}
+
+func (r DiscoveryRequest) removesEntity() bool {
+	return r.major == 0
+}
+
+func (r DiscoveryRequest) version() string {
+	return fmt.Sprintf("%d.%d.%d", r.major, r.minor, r.patch)
+}
+
+func (g *Gateway) publishDiscovery(route Route, entityType string, message CANMessage) error {
+	request, err := parseDiscoveryRequest(message.data)
+	if err != nil {
+		return err
+	}
+	state := g.routes.byID(request.stateTopicID)
 	if state == nil {
-		return fmt.Errorf("unknown state topic ID %d", stateID)
+		return fmt.Errorf("unknown state topic ID %d", request.stateTopicID)
 	}
-	discoveryTopic := strings.ReplaceAll(route.topicFor(message.DeviceID), sensorIDVariable, strconv.Itoa(int(stateID)))
-	if data[0] == 0 {
-		g.MQTT.Publish(discoveryTopic, nil, route.Retain)
+	sensorID := strconv.Itoa(int(request.stateTopicID))
+	discoveryTopic := strings.ReplaceAll(route.topicFor(message.deviceID), sensorIDVariable, sensorID)
+	if request.removesEntity() {
+		g.mqtt.publish(discoveryTopic, nil, route.retain)
 		return nil
 	}
 
-	stateTopic := state.topicFor(message.DeviceID)
-	entity := newEntity(stateTopic, g.canDevice(message))
-	if len(data) == 8 {
-		availabilityID := binary.BigEndian.Uint16(data[6:])
-		availability := g.Routes.byID(availabilityID)
+	entity := newEntityOfType(entityType, state.topicFor(message.deviceID), state.retain, g.canDevice(message.deviceID, request))
+	if request.hasAvailability {
+		availability := g.routes.byID(request.availabilityTopicID)
 		if availability == nil {
-			return fmt.Errorf("unknown availability topic ID %d", availabilityID)
+			return fmt.Errorf("unknown availability topic ID %d", request.availabilityTopicID)
 		}
-		entity.AvailabilityTopic = availability.topicFor(message.DeviceID)
+		entity.AvailabilityTopic = availability.topicFor(message.deviceID)
 	}
-
-	switch entityType {
-	case "switch":
-		entity.CommandTopic = stateTopic
-	case "binary_sensor", "sensor":
-		entity.StateTopic = stateTopic
-	case "connectivity_status":
-		entity = entity.withConnectivity()
-		entity.StateTopic = stateTopic
-	case "number":
-		entity.CommandTopic = stateTopic
-		entity.StateTopic = stateTopic
-		entity.numberOptions = &numberOptions{Mode: "box", Retain: state.Retain, Max: math.MaxInt64}
-	}
-	publishEntity(g.MQTT, discoveryTopic, entity, route.Retain)
+	publishEntity(g.mqtt, discoveryTopic, entity, route.retain)
 	return nil
 }
 
-func (g *Gateway) canDevice(message Message) device {
-	typeID := message.Data[3]
-	deviceType, found := g.DeviceTypes[typeID]
+func newEntityOfType(entityType, topic string, retainCommands bool, device Device) Entity {
+	entity := newEntity(topic, device)
+	switch entityType {
+	case "switch":
+		entity.CommandTopic = topic
+	case "binary_sensor", "sensor":
+		entity.StateTopic = topic
+	case "connectivity_status":
+		entity = entity.withConnectivity()
+		entity.StateTopic = topic
+	case "number":
+		entity.CommandTopic = topic
+		entity.StateTopic = topic
+		entity.NumberOptions = &NumberOptions{Mode: "box", Retain: retainCommands, Max: math.MaxInt64}
+	}
+	return entity
+}
+
+func (g *Gateway) canDevice(deviceID uint16, request DiscoveryRequest) Device {
+	deviceType, found := g.deviceTypes[request.deviceTypeID]
 	if !found {
-		log.Printf("unknown device type %d", typeID)
+		log.Printf("unknown device type %d", request.deviceTypeID)
 		deviceType.Model = "Unknown device"
 	}
-	id := strconv.Itoa(int(message.DeviceID))
-	return device{
+	id := strconv.Itoa(int(deviceID))
+	return Device{
 		Identifiers:  id,
 		Name:         deviceType.Model + " - " + id,
 		Model:        deviceType.Model,
 		Manufacturer: deviceType.Manufacturer,
-		SwVersion:    fmt.Sprintf("%d.%d.%d", message.Data[0], message.Data[1], message.Data[2]),
-		ViaDevice:    gatewayIdentifier(g.Name),
+		SwVersion:    request.version(),
+		ViaDevice:    gatewayIdentifier(g.name),
 	}
 }
 
@@ -128,24 +166,24 @@ func gatewayIdentifier(name string) string {
 }
 
 func publishGatewayDiscovery(mqtt Publisher, settings Settings, version string) {
-	name := gatewayIdentifier(settings.GatewayName)
-	device := device{Identifiers: name, Name: name, Model: gatewayModel, Manufacturer: "zbl", SwVersion: version}
-	node := "/mqtt-gateway_" + settings.GatewayName + "/"
+	identifier := gatewayIdentifier(settings.gatewayName)
+	device := Device{Identifiers: identifier, Name: identifier, Model: gatewayModel, Manufacturer: "zbl", SwVersion: version}
+	node := "/mqtt-gateway_" + settings.gatewayName + "/"
 
 	status := newEntity(settings.topic("status"), device).withConnectivity()
 	status.StateTopic = status.UniqueID
 	publishEntity(mqtt, "homeassistant/binary_sensor"+node+"status/config", status, true)
 
-	for _, name := range statNames {
-		sensor := newEntity(settings.topic("stats/"+name), device)
+	for _, stat := range publishedStats {
+		sensor := newEntity(settings.topic("stats/"+stat.name), device)
 		sensor.StateTopic = sensor.UniqueID
 		sensor.AvailabilityTopic = settings.topic("status")
 		sensor.Unit = "/h"
-		publishEntity(mqtt, "homeassistant/sensor"+node+name+"/config", sensor, true)
+		publishEntity(mqtt, "homeassistant/sensor"+node+stat.name+"/config", sensor, true)
 	}
 }
 
-func publishEntity(mqtt Publisher, topic string, entity entity, retain bool) {
+func publishEntity(mqtt Publisher, topic string, entity Entity, retain bool) {
 	payload, _ := json.Marshal(entity)
-	mqtt.Publish(topic, payload, retain)
+	mqtt.publish(topic, payload, retain)
 }

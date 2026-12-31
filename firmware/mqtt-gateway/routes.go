@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -13,15 +12,16 @@ import (
 const (
 	deviceIDVariable = "${deviceId}"
 	sensorIDVariable = "${sensorId}"
+	noDeviceID       = "0"
 	heartbeat        = "heartbeat"
 	configPrefix     = "config/"
 )
 
 type Route struct {
-	TopicID   uint16
-	Topic     string
-	Converter string
-	Retain    bool
+	topicID   uint16
+	topic     string
+	converter string
+	retain    bool
 }
 
 type Routes []Route
@@ -43,42 +43,54 @@ func readRoutes(file string) (Routes, error) {
 
 	var routes Routes
 	for _, record := range records[1:] {
-		id, err := strconv.ParseUint(record[0], 10, 13)
+		route, err := parseRoute(record)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		retain, err := strconv.ParseBool(record[3])
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
-		}
-		route := Route{TopicID: uint16(id), Topic: record[1], Converter: record[2], Retain: retain}
-		if !route.known() {
-			return nil, fmt.Errorf("%s: unknown converter %s", file, route.Converter)
-		}
-		if routes.byID(route.TopicID) != nil {
-			return nil, fmt.Errorf("%s: %d is not unique", file, id)
+		if routes.byID(route.topicID) != nil {
+			return nil, fmt.Errorf("%s: %d is not unique", file, route.topicID)
 		}
 		routes = append(routes, route)
 	}
 	return routes, nil
 }
 
-func (r Route) known() bool {
-	if entityType, found := strings.CutPrefix(r.Converter, configPrefix); found {
+func parseRoute(record []string) (Route, error) {
+	id, err := strconv.ParseUint(record[0], 10, 13)
+	if err != nil {
+		return Route{}, err
+	}
+	retain, err := strconv.ParseBool(record[3])
+	if err != nil {
+		return Route{}, err
+	}
+	route := Route{topicID: uint16(id), topic: record[1], converter: record[2], retain: retain}
+	if !route.hasKnownConverter() {
+		return Route{}, fmt.Errorf("unknown converter %s", route.converter)
+	}
+	return route, nil
+}
+
+func (r Route) hasKnownConverter() bool {
+	if entityType, found := strings.CutPrefix(r.converter, configPrefix); found {
 		return slices.Contains(entityTypes, entityType)
 	}
-	_, found := converters[r.Converter]
-	return found || r.Converter == heartbeat
+	return r.converter == heartbeat || r.convertsValues()
+}
+
+func (r Route) convertsValues() bool {
+	_, found := converters[r.converter]
+	return found
 }
 
 func (r Route) topicFor(deviceID uint16) string {
-	return strings.ReplaceAll(r.Topic, deviceIDVariable, strconv.Itoa(int(deviceID)))
+	return strings.ReplaceAll(r.topic, deviceIDVariable, strconv.Itoa(int(deviceID)))
 }
 
-func (r Route) matches(topic string) (deviceID string, ok bool) {
-	prefix, suffix, found := strings.Cut(r.Topic, deviceIDVariable)
+func (r Route) deviceIDFrom(topic string) (deviceID string, ok bool) {
+	prefix, suffix, found := strings.Cut(r.topic, deviceIDVariable)
 	if !found {
-		return "0", topic == r.Topic
+		return noDeviceID, topic == r.topic
 	}
 	rest, ok := strings.CutPrefix(topic, prefix)
 	if !ok {
@@ -90,7 +102,7 @@ func (r Route) matches(topic string) (deviceID string, ok bool) {
 
 func (r Routes) byID(id uint16) *Route {
 	for i := range r {
-		if r[i].TopicID == id {
+		if r[i].topicID == id {
 			return &r[i]
 		}
 	}
@@ -99,10 +111,10 @@ func (r Routes) byID(id uint16) *Route {
 
 func (r Routes) byTopic(topic string) (route *Route, deviceID string) {
 	for i := range r {
-		if _, convertible := converters[r[i].Converter]; !convertible {
+		if !r[i].convertsValues() {
 			continue
 		}
-		if id, ok := r[i].matches(topic); ok {
+		if id, ok := r[i].deviceIDFrom(topic); ok {
 			return &r[i], id
 		}
 	}
@@ -112,31 +124,9 @@ func (r Routes) byTopic(topic string) (route *Route, deviceID string) {
 func (r Routes) subscriptions() []string {
 	var topics []string
 	for _, route := range r {
-		if _, convertible := converters[route.Converter]; convertible {
-			topics = append(topics, strings.ReplaceAll(route.Topic, deviceIDVariable, "+"))
+		if route.convertsValues() {
+			topics = append(topics, strings.ReplaceAll(route.topic, deviceIDVariable, "+"))
 		}
 	}
 	return topics
-}
-
-type DeviceType struct {
-	ID           uint8  `json:"deviceTypeId"`
-	Model        string `json:"model"`
-	Manufacturer string `json:"manufacturer"`
-}
-
-func readDeviceTypes(file string) (map[uint8]DeviceType, error) {
-	content, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
-	}
-	var list []DeviceType
-	if err := json.Unmarshal(content, &list); err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
-	}
-	types := map[uint8]DeviceType{}
-	for _, deviceType := range list {
-		types[deviceType.ID] = deviceType
-	}
-	return types, nil
 }

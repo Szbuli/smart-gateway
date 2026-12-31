@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"sync/atomic"
 	"time"
 )
@@ -11,12 +12,40 @@ const (
 	statsSmoothing = 0.2
 )
 
-var statNames = []string{"can-error", "mqtt-error", "process-error", "processed"}
+type Counter struct {
+	atomic.Int64
+
+	perHour float64
+}
+
+func (c *Counter) updatePerHour() float64 {
+	current := float64(c.Swap(0)) * float64(time.Hour/statsInterval)
+	c.perHour = current*statsSmoothing + c.perHour*(1-statsSmoothing)
+	return c.perHour
+}
 
 type Stats struct {
-	canErrors, mqttErrors, processErrors, processed atomic.Int64
+	canErrors, mqttErrors, processErrors, processed Counter
+}
 
-	perHour [4]float64
+var publishedStats = []struct {
+	name    string
+	counter func(*Stats) *Counter
+}{
+	{"can-error", func(s *Stats) *Counter { return &s.canErrors }},
+	{"mqtt-error", func(s *Stats) *Counter { return &s.mqttErrors }},
+	{"process-error", func(s *Stats) *Counter { return &s.processErrors }},
+	{"processed", func(s *Stats) *Counter { return &s.processed }},
+}
+
+func (s *Stats) recordCANError(err error) {
+	log.Printf("CAN error: %v", err)
+	s.canErrors.Add(1)
+}
+
+func (s *Stats) recordMQTTError(action string, err error) {
+	log.Printf("mqtt %s: %v", action, err)
+	s.mqttErrors.Add(1)
 }
 
 func (s *Stats) run(mqtt Publisher, settings Settings, ticks <-chan time.Time) {
@@ -26,9 +55,8 @@ func (s *Stats) run(mqtt Publisher, settings Settings, ticks <-chan time.Time) {
 }
 
 func (s *Stats) publish(mqtt Publisher, settings Settings) {
-	for i, counter := range []*atomic.Int64{&s.canErrors, &s.mqttErrors, &s.processErrors, &s.processed} {
-		current := float64(counter.Swap(0)) * float64(time.Hour/statsInterval)
-		s.perHour[i] = current*statsSmoothing + s.perHour[i]*(1-statsSmoothing)
-		mqtt.Publish(settings.topic("stats/"+statNames[i]), fmt.Appendf(nil, "%.2f", s.perHour[i]), false)
+	for _, stat := range publishedStats {
+		perHour := stat.counter(s).updatePerHour()
+		mqtt.publish(settings.topic("stats/"+stat.name), fmt.Appendf(nil, "%.2f", perHour), false)
 	}
 }

@@ -56,26 +56,27 @@ func run(args []string, signals <-chan os.Signal) error {
 
 	stats := &Stats{}
 	mqtt := newMQTTClient(settings, stats)
-	heartbeats := newHeartbeats(func(topic string) connection {
-		return connectDevice(settings, stats, topic)
+	heartbeats := newHeartbeats(func(statusTopic string) Connection {
+		return connectDevice(settings, stats, statusTopic)
 	})
 	gateway := &Gateway{
-		Name:        settings.GatewayName,
-		Routes:      routes,
-		DeviceTypes: deviceTypes,
-		MQTT:        mqtt,
-		Heartbeats:  heartbeats,
-		Stats:       stats,
-		CANQueue:    make(chan Message, canQueueSize),
+		name:        settings.gatewayName,
+		routes:      routes,
+		deviceTypes: deviceTypes,
+		mqtt:        mqtt,
+		heartbeats:  heartbeats,
+		stats:       stats,
+		canQueue:    make(chan CANMessage, canQueueSize),
 	}
+	canSender := newCANSender(func() (CANSocket, error) { return openCANSender(canInterface) }, stats)
 
-	mqtt.connect(routes.subscriptions(), gateway.HandleMQTT, func() {
+	mqtt.connect(routes.subscriptions(), gateway.handleMQTT, func() {
 		publishGatewayDiscovery(mqtt, settings, version)
 	})
 	go heartbeats.run(time.Tick(heartbeatInterval))
 	go stats.run(mqtt, settings, time.Tick(statsInterval))
-	go sendCAN(func() (canSocket, error) { return openCANSender(canInterface) }, gateway.CANQueue, stats, time.Tick(canRetryInterval))
-	go receiveCAN(openCANReceiver, gateway.HandleCAN, stats, canReconnectDelay)
+	go canSender.run(gateway.canQueue, time.Tick(canRetryInterval))
+	go receiveCAN(openCANReceiver, gateway.handleCAN, stats, canReconnectDelay)
 
 	<-signals
 	return nil

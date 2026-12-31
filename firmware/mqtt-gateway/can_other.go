@@ -6,10 +6,10 @@ import "errors"
 
 var errNoCAN = errors.New("CAN needs Linux")
 
-func openCANReceiver() (canSocket, error) {
+func openCANReceiver() (CANSocket, error) {
 	return nil, errNoCAN
 }
 
-func openCANSender(string) (canSocket, error) {
+func openCANSender(string) (CANSocket, error) {
 	return nil, errNoCAN
 }

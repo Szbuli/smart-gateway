@@ -11,25 +11,27 @@ const (
 	heartbeatInterval = 15 * time.Second
 )
 
-type connection interface {
+type Connection interface {
 	connected() bool
 	disconnect()
 }
 
-type aliveDevice struct {
-	connection connection
+type connectFunc func(statusTopic string) Connection
+
+type AliveDevice struct {
+	connection Connection
 	lastSeen   time.Time
 }
 
 type Heartbeats struct {
-	connect func(statusTopic string) connection
+	connect connectFunc
 
 	mutex   sync.Mutex
-	devices map[string]*aliveDevice
+	devices map[string]*AliveDevice
 }
 
-func newHeartbeats(connect func(statusTopic string) connection) *Heartbeats {
-	return &Heartbeats{connect: connect, devices: map[string]*aliveDevice{}}
+func newHeartbeats(connect connectFunc) *Heartbeats {
+	return &Heartbeats{connect: connect, devices: map[string]*AliveDevice{}}
 }
 
 func (h *Heartbeats) run(ticks <-chan time.Time) {
@@ -38,14 +40,14 @@ func (h *Heartbeats) run(ticks <-chan time.Time) {
 	}
 }
 
-func (h *Heartbeats) refresh(statusTopic string, now time.Time) {
+func (h *Heartbeats) deviceSeen(statusTopic string, now time.Time) {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	if device, found := h.devices[statusTopic]; found {
 		device.lastSeen = now
 		return
 	}
-	h.devices[statusTopic] = &aliveDevice{connection: h.connect(statusTopic), lastSeen: now}
+	h.devices[statusTopic] = &AliveDevice{connection: h.connect(statusTopic), lastSeen: now}
 }
 
 func (h *Heartbeats) disconnectSilent(now time.Time) {

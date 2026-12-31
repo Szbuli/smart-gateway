@@ -14,15 +14,15 @@ const (
 	canSendTimeout = time.Second
 )
 
-type linuxSocket struct {
+type LinuxCANSocket struct {
 	file *os.File
 }
 
-func openCANReceiver() (canSocket, error) {
+func openCANReceiver() (CANSocket, error) {
 	return openCAN(0, func(int) error { return nil })
 }
 
-func openCANSender(name string) (canSocket, error) {
+func openCANSender(name string) (CANSocket, error) {
 	networkInterface, err := net.InterfaceByName(name)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func limitSendBuffer(fd int) error {
 	return unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_SNDBUF, canSendBuffer)
 }
 
-func openCAN(index int, configure func(fd int) error) (canSocket, error) {
+func openCAN(index int, configure func(fd int) error) (CANSocket, error) {
 	fd, err := unix.Socket(unix.AF_CAN, unix.SOCK_RAW|unix.SOCK_NONBLOCK|unix.SOCK_CLOEXEC, unix.CAN_RAW)
 	if err != nil {
 		return nil, os.NewSyscallError("socket", err)
@@ -55,18 +55,18 @@ func openCAN(index int, configure func(fd int) error) (canSocket, error) {
 		unix.Close(fd)
 		return nil, os.NewSyscallError("bind", err)
 	}
-	return linuxSocket{os.NewFile(uintptr(fd), "can")}, nil
+	return LinuxCANSocket{os.NewFile(uintptr(fd), "can")}, nil
 }
 
-func (s linuxSocket) receive() (Message, error) {
+func (s LinuxCANSocket) receive() (CANMessage, error) {
 	var frame [canFrameSize]byte
 	if _, err := io.ReadFull(s.file, frame[:]); err != nil {
-		return Message{}, err
+		return CANMessage{}, err
 	}
 	return parseFrame(frame), nil
 }
 
-func (s linuxSocket) send(message Message) error {
+func (s LinuxCANSocket) send(message CANMessage) error {
 	if err := s.file.SetWriteDeadline(time.Now().Add(canSendTimeout)); err != nil {
 		return err
 	}
@@ -75,6 +75,6 @@ func (s linuxSocket) send(message Message) error {
 	return err
 }
 
-func (s linuxSocket) close() {
+func (s LinuxCANSocket) close() {
 	s.file.Close()
 }

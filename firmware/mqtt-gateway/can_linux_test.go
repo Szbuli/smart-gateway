@@ -15,11 +15,11 @@ func TestLinuxSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sender := linuxSocket{os.NewFile(uintptr(fds[0]), "sender")}
-	receiver := linuxSocket{os.NewFile(uintptr(fds[1]), "receiver")}
+	sender := LinuxCANSocket{os.NewFile(uintptr(fds[0]), "sender")}
+	receiver := LinuxCANSocket{os.NewFile(uintptr(fds[1]), "receiver")}
 	defer receiver.close()
 
-	if err := sender.send(Message{TopicID: 15, DeviceID: 5, Data: []byte{1, 2}}); err != nil {
+	if err := sender.send(CANMessage{topicID: 15, deviceID: 5, data: []byte{1, 2}}); err != nil {
 		t.Fatal(err)
 	}
 	expectFrame(t, receiver)
@@ -38,11 +38,11 @@ func TestSendingToABlockedBusTimesOut(t *testing.T) {
 	if err := limitSendBuffer(fds[0]); err != nil {
 		t.Fatal(err)
 	}
-	sender := linuxSocket{os.NewFile(uintptr(fds[0]), "sender")}
+	sender := LinuxCANSocket{os.NewFile(uintptr(fds[0]), "sender")}
 	defer sender.close()
 
 	for sent := range 20 {
-		if err := sender.send(Message{}); err != nil {
+		if err := sender.send(CANMessage{}); err != nil {
 			if !errors.Is(err, os.ErrDeadlineExceeded) {
 				t.Errorf("got %v", err)
 			}
@@ -79,18 +79,18 @@ func TestVirtualCAN(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sender.close()
-	if err := sender.send(Message{TopicID: 15, DeviceID: 5, Data: []byte{1}}); err != nil {
+	if err := sender.send(CANMessage{topicID: 15, deviceID: 5, data: []byte{1}}); err != nil {
 		t.Error(err)
 	}
 }
 
-func expectFrame(t *testing.T, receiver canSocket) {
+func expectFrame(t *testing.T, receiver CANSocket) {
 	t.Helper()
 	message, err := receiver.receive()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if message.TopicID != 15 || message.DeviceID != 5 || string(message.Data) != "\x01\x02" {
+	if message.topicID != 15 || message.deviceID != 5 || string(message.data) != "\x01\x02" {
 		t.Errorf("got %v", message)
 	}
 }

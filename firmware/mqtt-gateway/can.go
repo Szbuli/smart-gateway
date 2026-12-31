@@ -2,9 +2,6 @@ package main
 
 import (
 	"encoding/binary"
-	"errors"
-	"log"
-	"os"
 	"time"
 )
 
@@ -15,39 +12,41 @@ const (
 	canIDMask    = 0x1FFFFFFF
 )
 
-type Message struct {
-	TopicID, DeviceID uint16
-	Data              []byte
-	Setting           bool
+type CANMessage struct {
+	topicID, deviceID uint16
+	data              []byte
+	retryUntilSent    bool
 }
 
-func (m Message) frame() [canFrameSize]byte {
+func (m CANMessage) frame() [canFrameSize]byte {
 	var frame [canFrameSize]byte
-	binary.NativeEndian.PutUint32(frame[:], uint32(m.TopicID)<<16|uint32(m.DeviceID)|canExtended)
-	frame[4] = byte(copy(frame[8:], m.Data))
+	binary.NativeEndian.PutUint32(frame[:], uint32(m.topicID)<<16|uint32(m.deviceID)|canExtended)
+	frame[4] = byte(copy(frame[8:], m.data))
 	return frame
 }
 
-func parseFrame(frame [canFrameSize]byte) Message {
+func parseFrame(frame [canFrameSize]byte) CANMessage {
 	id := binary.NativeEndian.Uint32(frame[:]) & canIDMask
 	size := min(frame[4], canMaxData)
-	return Message{TopicID: uint16(id >> 16), DeviceID: uint16(id), Data: frame[8 : 8+size]}
+	return CANMessage{topicID: uint16(id >> 16), deviceID: uint16(id), data: frame[8 : 8+size]}
 }
 
-type canSocket interface {
-	receive() (Message, error)
-	send(Message) error
+type CANSocket interface {
+	receive() (CANMessage, error)
+	send(CANMessage) error
 	close()
 }
 
-func receiveCAN(open func() (canSocket, error), handle func(Message), stats *Stats, delay time.Duration) {
+type openSocketFunc func() (CANSocket, error)
+
+func receiveCAN(open openSocketFunc, handle func(CANMessage), stats *Stats, reconnectDelay time.Duration) {
 	for {
-		canFailed(stats, receiveUntilError(open, handle))
-		time.Sleep(delay)
+		stats.recordCANError(receiveUntilError(open, handle))
+		time.Sleep(reconnectDelay)
 	}
 }
 
-func receiveUntilError(open func() (canSocket, error), handle func(Message)) error {
+func receiveUntilError(open openSocketFunc, handle func(CANMessage)) error {
 	socket, err := open()
 	if err != nil {
 		return err
@@ -60,64 +59,4 @@ func receiveUntilError(open func() (canSocket, error), handle func(Message)) err
 		}
 		handle(message)
 	}
-}
-
-type canSender struct {
-	open   func() (canSocket, error)
-	socket canSocket
-}
-
-func (s *canSender) send(message Message) error {
-	if s.socket != nil {
-		err := s.socket.send(message)
-		if err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-			return err
-		}
-		s.socket.close()
-		s.socket = nil
-	}
-	socket, err := s.open()
-	if err != nil {
-		return err
-	}
-	if err := socket.send(message); err != nil {
-		socket.close()
-		return err
-	}
-	s.socket = socket
-	return nil
-}
-
-func sendCAN(open func() (canSocket, error), queue <-chan Message, stats *Stats, retry <-chan time.Time) {
-	type address struct{ topicID, deviceID uint16 }
-	unsentSettings := map[address]Message{}
-	sender := canSender{open: open}
-	for {
-		select {
-		case message, open := <-queue:
-			if !open {
-				return
-			}
-			err := sender.send(message)
-			delete(unsentSettings, address{message.TopicID, message.DeviceID})
-			if err != nil {
-				canFailed(stats, err)
-				if message.Setting {
-					unsentSettings[address{message.TopicID, message.DeviceID}] = message
-				}
-			}
-		case <-retry:
-			for key, message := range unsentSettings {
-				if sender.send(message) != nil {
-					break
-				}
-				delete(unsentSettings, key)
-			}
-		}
-	}
-}
-
-func canFailed(stats *Stats, err error) {
-	log.Printf("CAN error: %v", err)
-	stats.canErrors.Add(1)
 }

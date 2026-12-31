@@ -5,42 +5,42 @@ import (
 	"sync"
 )
 
-type outgoing struct {
+type MQTTMessage struct {
 	topic   string
 	payload []byte
 	retain  bool
 }
 
-type outbox struct {
+type Outbox struct {
 	mutex     sync.Mutex
 	changed   *sync.Cond
-	messages  []outgoing
+	messages  []MQTTMessage
 	connected bool
 }
 
-func newOutbox() *outbox {
-	o := &outbox{}
+func newOutbox() *Outbox {
+	o := &Outbox{}
 	o.changed = sync.NewCond(&o.mutex)
 	return o
 }
 
-func (o *outbox) setConnected(connected bool) {
+func (o *Outbox) setConnected(connected bool) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	o.connected = connected
 }
 
-func (o *outbox) add(message outgoing) {
+func (o *Outbox) add(message MQTTMessage) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	if !o.connected {
-		o.messages = slices.DeleteFunc(o.messages, func(old outgoing) bool { return old.topic == message.topic })
+		o.messages = slices.DeleteFunc(o.messages, func(old MQTTMessage) bool { return old.topic == message.topic })
 	}
 	o.messages = append(o.messages, message)
 	o.changed.Signal()
 }
 
-func (o *outbox) next() outgoing {
+func (o *Outbox) next() MQTTMessage {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	for len(o.messages) == 0 {
@@ -51,10 +51,10 @@ func (o *outbox) next() outgoing {
 	return message
 }
 
-func (o *outbox) putBack(message outgoing) {
+func (o *Outbox) putBack(message MQTTMessage) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
-	if !slices.ContainsFunc(o.messages, func(newer outgoing) bool { return newer.topic == message.topic }) {
+	if !slices.ContainsFunc(o.messages, func(newer MQTTMessage) bool { return newer.topic == message.topic }) {
 		o.messages = slices.Insert(o.messages, 0, message)
 	}
 }

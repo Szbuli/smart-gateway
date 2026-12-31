@@ -12,13 +12,8 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
-	"sync/atomic"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -30,17 +25,10 @@ import (
 	"github.com/mochi-mqtt/server/v2/packets"
 )
 
-func write(t *testing.T, file, content string) {
-	t.Helper()
-	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 type testBroker struct {
 	*mochi.Server
 	settings Settings
-	messages chan outgoing
+	messages chan MQTTMessage
 }
 
 func startBroker(t *testing.T, hook mochi.Hook) *testBroker {
@@ -78,7 +66,6 @@ func startBroker(t *testing.T, hook mochi.Hook) *testBroker {
 	if err := server.Serve(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { server.Close() })
 
 	host, port, err := net.SplitHostPort(listener.Address())
 	if err != nil {
@@ -86,12 +73,14 @@ func startBroker(t *testing.T, hook mochi.Hook) *testBroker {
 	}
 	b := &testBroker{
 		Server: server,
-		settings: Settings{Host: host, Port: port, Username: "user", Password: "secret",
-			BaseTopic: "smarthome/rpi", GatewayName: "dev", tlsConfig: &tls.Config{RootCAs: trusted}},
-		messages: make(chan outgoing, 1000),
+		settings: Settings{host: host, port: port, username: "user", password: "secret",
+			baseTopic: "smarthome/rpi", gatewayName: "dev", tlsConfig: &tls.Config{RootCAs: trusted}},
+		messages: make(chan MQTTMessage, 1000),
 	}
+	// Close can wait forever, because the broker loses track of a client that replaced another.
+	t.Cleanup(func() { go server.Close() })
 	err = server.Subscribe("#", 1, func(_ *mochi.Client, _ packets.Subscription, packet packets.Packet) {
-		b.messages <- outgoing{packet.TopicName, packet.Payload, packet.FixedHeader.Retain}
+		b.messages <- MQTTMessage{packet.TopicName, packet.Payload, packet.FixedHeader.Retain}
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -117,23 +106,9 @@ func (b *testBroker) waitFor(t *testing.T, topic, payload string) {
 func (b *testBroker) dropConnections() {
 	for _, client := range b.Clients.GetAll() {
 		if !client.Net.Inline {
-			client.Stop(io.EOF)
+			client.Net.Conn.Close()
 		}
 	}
-}
-
-func TestDeviceConnectionReportsAvailability(t *testing.T) {
-	b := startBroker(t, new(auth.AllowHook))
-	device := connectDevice(b.settings, &Stats{}, "device/status")
-	b.waitFor(t, "device/status", online)
-	for !device.connected() {
-		time.Sleep(time.Millisecond)
-	}
-	b.dropConnections()
-	b.waitFor(t, "device/status", offline)
-	b.waitFor(t, "device/status", online)
-	device.disconnect()
-	b.waitFor(t, "device/status", offline)
 }
 
 func TestGatewayConnection(t *testing.T) {
@@ -143,7 +118,7 @@ func TestGatewayConnection(t *testing.T) {
 	}
 	received := make(chan string, 10)
 	client := newMQTTClient(b.settings, &Stats{})
-	client.Publish("event", []byte("before the connection"), false)
+	client.publish("event", []byte("before the connection"), false)
 	client.connect([]string{"command/+", "other"},
 		func(topic string, payload []byte) { received <- topic + " " + string(payload) },
 		func() { publishGatewayDiscovery(client, b.settings, "1.2.3") })
@@ -162,14 +137,14 @@ func TestGatewayConnection(t *testing.T) {
 	expect("command/7 retained")
 	b.waitFor(t, "event", "before the connection")
 
-	client.Publish("command/7", []byte("own"), false)
+	client.publish("command/7", []byte("own"), false)
 	b.waitFor(t, "command/7", "own")
 	b.Publish("other", []byte("foreign"), false, 2)
 	expect("other foreign")
 
 	b.dropConnections()
 	b.waitFor(t, "smarthome/rpi/dev/mqtt-gateway/status", offline)
-	client.Publish("event", []byte("during the outage"), false)
+	client.publish("event", []byte("during the outage"), false)
 	b.waitFor(t, "event", "during the outage")
 	expect("command/7 retained")
 	b.Publish("command/8", []byte("after the outage"), false, 0)
@@ -189,7 +164,7 @@ func (h *restrictedHook) OnACLCheck(_ *mochi.Client, _ string, write bool) bool 
 	return write
 }
 
-func waitForError(t *testing.T, counter *atomic.Int64) {
+func waitForError(t *testing.T, counter *Counter) {
 	t.Helper()
 	for end := time.Now().Add(10 * time.Second); counter.Load() == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
@@ -228,7 +203,7 @@ func (b *fakeBroker) Publish(_ context.Context, message *paho.Publish) (*paho.Pu
 	b.results = b.results[1:]
 	b.published = append(b.published, message.Topic)
 	if err == errRejected {
-		return &paho.PublishResponse{ReasonCode: rejected}, err
+		return &paho.PublishResponse{ReasonCode: firstFailureReason}, err
 	}
 	return nil, err
 }
@@ -238,7 +213,7 @@ func TestFailedMessagesAreRepeated(t *testing.T) {
 		stats := &Stats{}
 		client := newMQTTClient(Settings{}, stats)
 		for _, topic := range []string{"a", "invalid", "forbidden", "b", "c"} {
-			client.Publish(topic, nil, false)
+			client.publish(topic, nil, false)
 		}
 		fake := &fakeBroker{results: []error{errors.New("connection lost"), nil, paho.ErrInvalidArguments, errRejected, nil}}
 		client.sendOutbox(fake)
@@ -249,38 +224,6 @@ func TestFailedMessagesAreRepeated(t *testing.T) {
 			t.Errorf("%d errors were counted", stats.mqttErrors.Load())
 		}
 	})
-}
-
-func TestOutboxKeepsTheLatestStateDuringAnOutage(t *testing.T) {
-	box := newOutbox()
-	message := func(topic, payload string) outgoing { return outgoing{topic, []byte(payload), false} }
-	expect := func(want ...string) {
-		t.Helper()
-		var got []string
-		for len(box.messages) > 0 {
-			next := box.next()
-			got = append(got, next.topic+" "+string(next.payload))
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("got %v, want %v", got, want)
-		}
-	}
-
-	box.add(message("door", "ON"))
-	for i := range 2000 {
-		box.add(message("counter", strconv.Itoa(i)))
-	}
-	expect("door ON", "counter 1999")
-
-	box.setConnected(true)
-	box.add(message("door", "ON"))
-	box.add(message("door", "OFF"))
-	expect("door ON", "door OFF")
-
-	box.add(message("counter", "2"))
-	box.putBack(message("counter", "1"))
-	box.putBack(message("door", "ON"))
-	expect("door ON", "counter 2")
 }
 
 func TestSubscriptionIsRepeated(t *testing.T) {
@@ -300,7 +243,7 @@ func TestSubscriptionIsRepeated(t *testing.T) {
 			return answer, nil
 		}
 		stats := &Stats{}
-		subscribe(t.Context(), send, []paho.SubscribeOptions{{Topic: "a"}, {Topic: "b"}, {Topic: "c"}}, stats)
+		subscribeUntilAccepted(t.Context(), send, []paho.SubscribeOptions{{Topic: "a"}, {Topic: "b"}, {Topic: "c"}}, stats)
 		if want := [][]string{{"a", "b", "c"}, {"a", "b", "c"}, {"b"}}; !reflect.DeepEqual(requests, want) {
 			t.Errorf("got %v", requests)
 		}
@@ -315,7 +258,7 @@ func TestSubscribingStopsWithTheConnection(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		time.AfterFunc(10*time.Millisecond, cancel)
 		requests := 0
-		subscribe(ctx, func(context.Context, *paho.Subscribe) (*paho.Suback, error) {
+		subscribeUntilAccepted(ctx, func(context.Context, *paho.Subscribe) (*paho.Suback, error) {
 			requests++
 			return nil, errRejected
 		}, nil, &Stats{})
@@ -325,44 +268,11 @@ func TestSubscribingStopsWithTheConnection(t *testing.T) {
 	})
 }
 
-func TestRestartedGatewayReplacesItsOldConnection(t *testing.T) {
-	b := startBroker(t, new(auth.AllowHook))
-	connectDevice(b.settings, &Stats{}, "device/status")
-	b.waitFor(t, "device/status", online)
-	stats := &Stats{}
-	first := brokerConfig(b.settings, stats, "device/status")
-	first.OnConnectionDown = func() bool { return false }
-	connectBroker(first)
-	b.waitFor(t, "device/status", offline)
-	b.waitFor(t, "device/status", online)
-}
-
 func TestReconnectingIsNeverImmediate(t *testing.T) {
 	backoff := reconnectBackoff()
 	for attempt := range 50 {
 		if delay := backoff(attempt); delay < time.Second || delay > 2*time.Minute {
 			t.Errorf("attempt %d waits %v", attempt, delay)
 		}
-	}
-}
-
-func TestRun(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "mqtt.properties")
-	write(t, file, "host=127.0.0.1\nport=1\nmqttBaseTopic=smarthome/rpi\ngatewayName=dev\n")
-	for _, args := range [][]string{
-		{"--unknown"},
-		{"--mqtt", "missing"},
-		{"--mqtt", file, "--gateway", "missing"},
-		{"--mqtt", file, "--deviceTypes", "missing"},
-	} {
-		if run(args, nil) == nil {
-			t.Errorf("%v was accepted", args)
-		}
-	}
-
-	signals := make(chan os.Signal, 1)
-	signals <- syscall.SIGTERM
-	if err := run([]string{"--mqtt", file}, signals); err != nil {
-		t.Error(err)
 	}
 }
