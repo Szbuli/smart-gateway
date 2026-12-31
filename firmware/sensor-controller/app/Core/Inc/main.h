@@ -96,6 +96,7 @@ void Error_Handler(void);
 #define BOOOOT2_GPIO_Port GPIOB
 #define TAMPER_Pin GPIO_PIN_12
 #define TAMPER_GPIO_Port GPIOB
+#define TAMPER_EXTI_IRQn EXTI15_10_IRQn
 #define FACTORY_RESET_Pin GPIO_PIN_8
 #define FACTORY_RESET_GPIO_Port GPIOB
 

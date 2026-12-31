@@ -11,6 +11,7 @@
 #include "can_support.h"
 #include "home_config.h"
 #include "eeprom.h"
+#include "home_log.h"
 
 __IO uint16_t rawAdcData[16];
 
@@ -24,6 +25,13 @@ uint16_t sensorPublishFrequencyCounter[15] = { 0 };
 uint16_t sensorCounter[15] = { 0 };
 
 TaskHandle_t adcTask;
+
+static volatile uint8_t stopRequested;
+static volatile uint8_t stopped;
+static volatile uint8_t publishRequested;
+
+static volatile uint8_t counterRequested[15];
+static uint64_t requestedCounterValue[15];
 
 void initAndStartAdc() {
 	adcTask = xTaskGetCurrentTaskHandle();
@@ -213,6 +221,56 @@ void processAlarmSensor(uint8_t id) {
 	}
 }
 
+static HAL_StatusTypeDef writeCounter(uint8_t id, uint64_t value) {
+	HAL_StatusTypeDef status = write8ByteEEPROM(getCounterMemoryAddress(id), value);
+	if (status == HAL_OK) {
+		sensorCounter[id - 1] = 0;
+	} else {
+		home_error(EEPROM_FAILED);
+	}
+	return status;
+}
+
+static HAL_StatusTypeDef saveCounter(uint8_t id, uint64_t *newCounterValue) {
+	HAL_StatusTypeDef status = read8ByteEEPROM(getCounterMemoryAddress(id), newCounterValue);
+	if (status != HAL_OK) {
+		home_error(EEPROM_FAILED);
+		return status;
+	}
+	*newCounterValue += sensorCounter[id - 1];
+	return writeCounter(id, *newCounterValue);
+}
+
+void setCounter(uint8_t id, uint64_t value) {
+	taskENTER_CRITICAL();
+	requestedCounterValue[id - 1] = value;
+	counterRequested[id - 1] = 1;
+	taskEXIT_CRITICAL();
+}
+
+static void writeRequestedCounters() {
+	for (uint8_t id = 1; id <= 15; id++) {
+		if (counterRequested[id - 1]) {
+			taskENTER_CRITICAL();
+			uint64_t value = requestedCounterValue[id - 1];
+			counterRequested[id - 1] = 0;
+			taskEXIT_CRITICAL();
+			writeCounter(id, value);
+		}
+	}
+}
+
+void saveCountersAndStop() {
+	stopRequested = 1;
+	for (uint8_t i = 0; i < 100 && !stopped; i++) {
+		osDelay(50);
+	}
+}
+
+void publishSensorStates() {
+	publishRequested = 1;
+}
+
 void processCounter(uint8_t sensorType, uint8_t id) {
 	uint32_t topicId = getCounterSensorTopic(id);
 	uint32_t setTopicId = getCounterSetTopic(id);
@@ -230,18 +288,15 @@ void processCounter(uint8_t sensorType, uint8_t id) {
 	//send count every 60 sec
 	if (sensorPublishFrequencyCounter[id - 1] >= ONE_MINUTE_FREQ_COUNT) {
 		sensorPublishFrequencyCounter[id - 1] = 0;
-		uint16_t counter = sensorCounter[id - 1];
-
-		uint16_t counterMemoryAddress = getCounterMemoryAddress(id);
-		uint64_t currentCounter = read8ByteEEPROM(counterMemoryAddress);
-		uint64_t newCounterValue = currentCounter + counter;
-		write8ByteEEPROM(counterMemoryAddress, newCounterValue);
+		uint64_t newCounterValue;
+		if (saveCounter(id, &newCounterValue) != HAL_OK) {
+			return;
+		}
 
 		uint8_t temps[] = { (newCounterValue >> 56) & 0xFF, (newCounterValue >> 48) & 0xFF, (newCounterValue >> 40) & 0xFF, (newCounterValue >> 32) & 0xFF,
 				(newCounterValue >> 24) & 0xFF, (newCounterValue >> 16) & 0xFF, (newCounterValue >> 8) & 0xFF, newCounterValue & 0xFF };
 		putCanMessageToQueue(topicId, temps, 8, CAN_RTR_DATA);
 		putCanMessageToQueue(setTopicId, temps, 8, CAN_RTR_DATA);
-		sensorCounter[id - 1] = 0;
 	}
 }
 
@@ -273,6 +328,26 @@ void processSensor(uint8_t sensorType, uint8_t id) {
 void processAdc() {
 	for (;;) {
 		ulTaskNotifyTake( pdTRUE, portMAX_DELAY);
+
+		writeRequestedCounters();
+
+		if (stopRequested) {
+			uint64_t newCounterValue;
+			for (uint8_t id = 1; id <= 15; id++) {
+				if (sensorCounter[id - 1] != 0) {
+					saveCounter(id, &newCounterValue);
+				}
+			}
+			stopped = 1;
+			vTaskSuspend(NULL);
+		}
+
+		if (publishRequested) {
+			publishRequested = 0;
+			for (uint8_t i = 0; i < 15; i++) {
+				sensorPublishFrequencyCounter[i] = ONE_MINUTE_FREQ_COUNT;
+			}
+		}
 
 		processSensor(homeConfig.alarm_1, 1);
 		processSensor(homeConfig.alarm_2, 2);

@@ -15,8 +15,8 @@
 #include "cmsis_os.h"
 
 void pingEEPROM();
-uint8_t readByteEEPROM(uint16_t address);
-uint64_t read8ByteEEPROM(uint16_t address);
+HAL_StatusTypeDef readByteEEPROM(uint16_t address, uint8_t *data);
+HAL_StatusTypeDef read8ByteEEPROM(uint16_t address, uint64_t *data);
 HAL_StatusTypeDef writeByteEEPROM(uint16_t address, uint8_t data);
 HAL_StatusTypeDef write8ByteEEPROM(uint16_t address, uint64_t data);
 void writeProtectedByteEEPROM(uint16_t address, uint8_t data);

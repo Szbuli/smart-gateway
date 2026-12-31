@@ -50,8 +50,8 @@
 #define STM32_UUID_16 ((uint16_t *)0x1FFF7A10)
 
 #define VERSION_MAJOR 1
-#define VERSION_MINOR 0
-#define VERSION_PATCH 0
+#define VERSION_MINOR 1
+#define VERSION_PATCH 2
 
 #define DEVICE_TYPE_ID_ALARM_CONTROLLER 1
 
@@ -81,7 +81,7 @@ typedef struct {
 extern HomeConfig homeConfig;
 
 void checkAndDoFactoryResetIfNeeded();
-void readConfigOnStartup();
+HAL_StatusTypeDef readConfigOnStartup();
 void factoryReset();
 void configureSensor(uint16_t canId, uint8_t state);
 void configureTamper(uint8_t state);

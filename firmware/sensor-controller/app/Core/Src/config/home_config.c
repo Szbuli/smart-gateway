@@ -10,6 +10,7 @@
 #include "eeprom.h"
 #include "can-ids.h"
 #include "gpio.h"
+#include "home_adc.h"
 
 HomeConfig homeConfig;
 
@@ -96,36 +97,8 @@ void configureSensor(uint16_t typeId, uint8_t state) {
 }
 
 void configureCounterCurrentValue(uint16_t typeId, uint64_t counterValue) {
-	if (typeId == ALARM_CONTROLLER_COUNTER_SET_1) {
-		write8ByteEEPROM(ADDRESS_COUNTER_1, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_2) {
-		write8ByteEEPROM(ADDRESS_COUNTER_2, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_3) {
-		write8ByteEEPROM(ADDRESS_COUNTER_3, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_4) {
-		write8ByteEEPROM(ADDRESS_COUNTER_4, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_5) {
-		write8ByteEEPROM(ADDRESS_COUNTER_5, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_6) {
-		write8ByteEEPROM(ADDRESS_COUNTER_6, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_7) {
-		write8ByteEEPROM(ADDRESS_COUNTER_7, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_8) {
-		write8ByteEEPROM(ADDRESS_COUNTER_8, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_9) {
-		write8ByteEEPROM(ADDRESS_COUNTER_9, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_10) {
-		write8ByteEEPROM(ADDRESS_COUNTER_10, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_11) {
-		write8ByteEEPROM(ADDRESS_COUNTER_11, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_12) {
-		write8ByteEEPROM(ADDRESS_COUNTER_12, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_14) {
-		write8ByteEEPROM(ADDRESS_COUNTER_13, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_14) {
-		write8ByteEEPROM(ADDRESS_COUNTER_14, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_15) {
-		write8ByteEEPROM(ADDRESS_COUNTER_15, counterValue);
+	if (typeId >= ALARM_CONTROLLER_COUNTER_SET_1 && typeId <= ALARM_CONTROLLER_COUNTER_SET_15) {
+		setCounter(typeId - ALARM_CONTROLLER_COUNTER_SET_1 + 1, counterValue);
 	}
 }
 
@@ -154,25 +127,42 @@ void publishSensorConfigs() {
 	}
 }
 
-void readConfigOnStartup() {
-	homeConfig.deviceId = readByteEEPROM(ADDRESS_DEVICE_ID_PART_0) | readByteEEPROM(ADDRESS_DEVICE_ID_PART_1) << 8;
-	homeConfig.tamper = readByteEEPROM(ADDRESS_TAMPER);
-	homeConfig.heartbeat = readByteEEPROM(ADDRESS_HEARTBEAT);
-	homeConfig.alarm_1 = readByteEEPROM(ADDRESS_ALARM_1);
-	homeConfig.alarm_2 = readByteEEPROM(ADDRESS_ALARM_2);
-	homeConfig.alarm_3 = readByteEEPROM(ADDRESS_ALARM_3);
-	homeConfig.alarm_4 = readByteEEPROM(ADDRESS_ALARM_4);
-	homeConfig.alarm_5 = readByteEEPROM(ADDRESS_ALARM_5);
-	homeConfig.alarm_6 = readByteEEPROM(ADDRESS_ALARM_6);
-	homeConfig.alarm_7 = readByteEEPROM(ADDRESS_ALARM_7);
-	homeConfig.alarm_8 = readByteEEPROM(ADDRESS_ALARM_8);
-	homeConfig.alarm_9 = readByteEEPROM(ADDRESS_ALARM_9);
-	homeConfig.alarm_10 = readByteEEPROM(ADDRESS_ALARM_10);
-	homeConfig.alarm_11 = readByteEEPROM(ADDRESS_ALARM_11);
-	homeConfig.alarm_12 = readByteEEPROM(ADDRESS_ALARM_12);
-	homeConfig.alarm_13 = readByteEEPROM(ADDRESS_ALARM_13);
-	homeConfig.alarm_14 = readByteEEPROM(ADDRESS_ALARM_14);
-	homeConfig.alarm_15 = readByteEEPROM(ADDRESS_ALARM_15);
+HAL_StatusTypeDef readConfigOnStartup() {
+	static uint8_t deviceIdPart0;
+	static uint8_t deviceIdPart1;
+	static const struct {
+		uint16_t address;
+		uint8_t *value;
+	} settings[] = {
+			{ ADDRESS_DEVICE_ID_PART_0, &deviceIdPart0 },
+			{ ADDRESS_DEVICE_ID_PART_1, &deviceIdPart1 },
+			{ ADDRESS_TAMPER, &homeConfig.tamper },
+			{ ADDRESS_HEARTBEAT, &homeConfig.heartbeat },
+			{ ADDRESS_ALARM_1, &homeConfig.alarm_1 },
+			{ ADDRESS_ALARM_2, &homeConfig.alarm_2 },
+			{ ADDRESS_ALARM_3, &homeConfig.alarm_3 },
+			{ ADDRESS_ALARM_4, &homeConfig.alarm_4 },
+			{ ADDRESS_ALARM_5, &homeConfig.alarm_5 },
+			{ ADDRESS_ALARM_6, &homeConfig.alarm_6 },
+			{ ADDRESS_ALARM_7, &homeConfig.alarm_7 },
+			{ ADDRESS_ALARM_8, &homeConfig.alarm_8 },
+			{ ADDRESS_ALARM_9, &homeConfig.alarm_9 },
+			{ ADDRESS_ALARM_10, &homeConfig.alarm_10 },
+			{ ADDRESS_ALARM_11, &homeConfig.alarm_11 },
+			{ ADDRESS_ALARM_12, &homeConfig.alarm_12 },
+			{ ADDRESS_ALARM_13, &homeConfig.alarm_13 },
+			{ ADDRESS_ALARM_14, &homeConfig.alarm_14 },
+			{ ADDRESS_ALARM_15, &homeConfig.alarm_15 },
+	};
+
+	for (uint8_t i = 0; i < sizeof(settings) / sizeof(settings[0]); i++) {
+		HAL_StatusTypeDef status = readByteEEPROM(settings[i].address, settings[i].value);
+		if (status != HAL_OK) {
+			return status;
+		}
+	}
+	homeConfig.deviceId = deviceIdPart0 | deviceIdPart1 << 8;
+	return HAL_OK;
 }
 
 void factoryReset() {

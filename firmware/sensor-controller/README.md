@@ -1,43 +1,149 @@
-# Sensor Controller
+# Alarm controller
 
-## Main Features
+A 15-input sensor board for a smart home. It reads wired alarm sensors and pulse counters, and reports them over CAN bus. The [smart gateway](https://github.com/Szbuli/smart-gateway) forwards the messages to MQTT and registers the inputs in Home Assistant.
 
-- **15 configurable sensor inputs**  
-- **Supported power supply:** 13.8 V nominal  
-- **Home Assistant autodiscovery** via MQTT gateway
-- **Input types supported:**  
-  - Alarm sensors with multi-level signaling (e.g., open/tamper detection)  
-  - Pulse counters (e.g., utility meters)
+```mermaid
+flowchart LR
+  sensors[Alarm sensors, contacts, meters] --> board[Alarm controller]
+  board <-->|CAN, 500 kbit/s| gw[mqtt-gateway on a Raspberry Pi]
+  gw <--> broker[MQTT broker]
+  broker <--> ha[Home Assistant]
+```
+
+## Features
+
+- 15 inputs, each configurable as an alarm sensor or a pulse counter
+- End-of-line resistor supervision: a cut or shorted sensor cable raises an alarm
+- Counter values are saved every minute, so a restart or power cut loses at most the last minute of pulses
+- Home Assistant discovery
+- All settings are changed over MQTT and stored on the board
+- [Firmware update over CAN](firmware/OTA.md), with automatic return to the previous version
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| [firmware/f103_alarm_modul](firmware/f103_alarm_modul) | Current firmware, for the STM32F103 board |
+| [firmware/bootloader](firmware/bootloader) | Bootloader that selects the firmware to start |
+| [firmware/tools](firmware/tools) | Build script and CAN updater |
+| [firmware/f4_vet6_alarm_modul](firmware/f4_vet6_alarm_modul) | Firmware of the first, STM32F407 based version. Not updated since 2021, no counters. |
+| [board](board) | Autodesk EAGLE schematics and boards. `alarm_controller_f103` is the current one. |
 
 ## Hardware
 
-- **Microcontroller:** STM32F103R8T6  
-- **Non-volatile memory:** MB85RC256V FRAM  
-- **CAN Bus Transceiver:** SN65HVD230  
-- **Electrical protection:**  
-  - Overvoltage-protected inputs  
-  - Overload protection circuitry  
-- **Debug Interface:** Serial Wire Debug (SWD)
+| Part | Type |
+|---|---|
+| Microcontroller | STM32F103R8T6 (64 KB flash, 20 KB RAM), 8 MHz crystal |
+| Settings and counters | MB85RC256V FRAM on I2C |
+| CAN transceiver | SN65HVD230 |
+| Supply | 13.8 V nominal |
 
-## Development Tools
+The two RJ45 sockets are wired in parallel, so boards can be chained. They carry both CAN and the supply:
 
-- **PCB Design:** Autodesk EAGLE  
-- **Firmware:** STM32CubeIDE (C via HAL / LL libraries)
+| RJ45 pin | Signal |
+|---|---|
+| 1 | CAN H |
+| 2 | CAN L |
+| 3, 7, 8 | GND |
+| 4, 5, 6 | 12 V supply, before the fuse |
 
-## Setup
-1. **Assign the device ID** via MQTT topic: `smarthome/alarm_controller/config`
-2. **Configure sensor input types**
--- `1` → Alarm sensor
--- `3` → Pulse counter (normally open)
--- `4` → Pulse counter (normally closed)
+Close jumper JP2 only on a board at the end of the bus. It connects the 120 Ω terminating resistor.
 
-## Sensor Connection & Security
+## Connect the sensors
 
-To ensure reliable operation and tamper detection, each sensor input must be connected using a resistor for end-of-line (EOL) supervision.
-The controller uses a voltage divider circuit to distinguish between different sensor states. The correct resistor value is essential for accurate detection:
+The board compares each input with its own supply voltage, so the readings do not depend on the exact supply level.
 
-- **Switch / Door Contact Sensors:**  
-  Use a **40.2 kΩ** resistor in series with the sensor contact.  
-- **Alarm Sensors:**  
-  - **Normal (closed) signal:** ~40 kΩ total resistance  
-  - **Alarm (open) signal:** ~140 kΩ total resistance
+| Resistance of the sensor loop | Example | Alarm sensor state |
+|---|---|---|
+| about 40 kΩ | sensor at rest | `OFF` |
+| about 140 kΩ | sensor triggered | `ON` |
+| open | contact open, cable cut | `ON` |
+| short circuit | cable shorted | `ON` |
+
+- **Door contact or switch:** put a 40.2 kΩ resistor in series with the contact, at the sensor end of the cable. A resistor at the board would hide a short circuit in the cable.
+- **Alarm sensor with two signal levels:** choose the resistors so that the loop is about 40 kΩ at rest and about 140 kΩ when triggered.
+
+## Set up a board
+
+1. Connect **only one** unconfigured board to the bus. Every board without a device ID accepts the ID sent in the next step.
+2. Publish the device ID, a number from 1 to 65534, to `smarthome/alarm_controller/config`. The board restarts and appears in Home Assistant.
+3. Set the type of each input in use, in Home Assistant or by publishing to `smarthome/alarm_controller/<device ID>/sensor/<input>/config`:
+
+   | Value | Type |
+   |---|---|
+   | `0` | not used (default) |
+   | `1` | alarm sensor |
+   | `3` | pulse counter, counts when the contact opens |
+   | `4` | pulse counter, counts when the contact closes |
+
+   The board restarts after every change.
+
+## MQTT topics
+
+All topics start with `smarthome/alarm_controller/<device ID>/`.
+
+| Topic | Direction | Payload |
+|---|---|---|
+| `sensor/<input>/state` | from the board | `ON` or `OFF`, on change and every minute |
+| `sensor/<input>/count` | from the board | counter value, every minute |
+| `sensor/<input>/set_count` | both | new counter value |
+| `sensor/<input>/config` | both | input type |
+| `status` | from the board | `online` or `offline`, from the heartbeat that the board sends every 30 seconds |
+| `tamper` | from the board | `1` if the box is open, `0` if it is closed, on change and every minute. Only if `tamper/config` is `ON`. The switch must be closed while the box is closed. |
+| `tamper/config` | to the board | `ON` or `OFF`, default `OFF` |
+| `heartbeat/config` | to the board | `ON` or `OFF`: blinking of the status LED, default `ON`. The heartbeat message is always sent. |
+| `factory_reset` | to the board | any number from 0 to 255 |
+
+The CAN frame format is described in the [CAN protocol](https://github.com/Szbuli/smart-gateway/blob/master/docs/can-protocol.md) of the gateway. The IDs are defined twice and must match: in [can-ids.h](firmware/f103_alarm_modul/Core/Inc/CAN/can-ids.h) here and in [config.csv](https://github.com/Szbuli/smart-gateway/blob/master/firmware/mqtt-gateway/config.csv) in the gateway.
+
+## Factory reset
+
+Hold the reset-to-defaults button (S2, connected to PB8), restart the board with S1, and keep S2 pressed for 5 seconds until the LED blinks rapidly. This clears the device ID and the input types, but keeps the counter values.
+
+## Build and flash
+
+1. Install [STM32CubeIDE](https://www.st.com/en/development-tools/stm32cubeide.html). The project was last built with version 1.16.1.
+2. Import `firmware/f103_alarm_modul` with **File > Import > Existing Projects into Workspace**.
+3. Build the release files. This needs Python 3.9 or newer, and finds the compiler of STM32CubeIDE by itself:
+
+   ```sh
+   python firmware/tools/build.py
+   ```
+
+4. Flash a board for the first time: connect an ST-LINK to the `PROGRAMMER` header (SWCLK, GND, SWDIO), power the board, and run this command. It erases the whole chip, writes the bootloader and the firmware, verifies them and restarts the board.
+
+   ```sh
+   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/alarm-controller-<version>.hex -v -rst
+   ```
+
+   `STM32_Programmer_CLI` is part of STM32CubeProgrammer. STM32CubeIDE also contains it, in `plugins/com.st.stm32cube.ide.mcu.externaltools.cubeprogrammer.*/tools/bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
+5. Install later versions [over CAN](firmware/OTA.md).
+
+Flashing does not erase the settings and the counters, because they are in the FRAM.
+
+**Run** and **Debug** in STM32CubeIDE write only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
+
+The firmware can be at most 30,688 bytes. It fits only with size optimization (`-Os`), which is set in both build configurations.
+
+Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](firmware/f103_alarm_modul/Core/Inc/config/home_config.h) before a release. Home Assistant shows this version. Keep `VERSION_MAJOR` above 0, because the gateway treats 0 as a request to remove the entity.
+
+The pin and peripheral settings are in `f103_alarm_modul.ioc`, which STM32CubeMX opens. Put your own code between the `USER CODE` markers in generated files, or the next code generation deletes it.
+
+The firmware is linked with `slot.ld`, not with the generated `STM32F103R8TX_FLASH.ld`. If the linker reports `undefined reference to __slot_start__` after a code generation, set `slot.ld` again in **Project > Properties > C/C++ Build > Settings > MCU GCC Linker > General > Linker Script**.
+
+### Source code
+
+| File in `Core/Src` | Purpose |
+|---|---|
+| `freertos.c` | FreeRTOS tasks and the startup sequence |
+| `sensors/adc/home_adc.c` | reads the inputs 10 times a second, debounces them and counts pulses |
+| `sensors/input/switch.c` | tamper switch |
+| `CAN/can_support.c` | sends and receives CAN messages |
+| `config/home_config.c` | settings, factory reset |
+| `config/ha_auto_discovery.c` | Home Assistant discovery messages |
+| `eeprom/eeprom.c` | FRAM access |
+| `ota/ota.c`, `ota/ota_flash.c` | firmware update |
+
+## License
+
+[MIT](LICENSE)
