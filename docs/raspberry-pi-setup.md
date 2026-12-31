@@ -2,7 +2,7 @@
 
 This guide takes you from an empty SD card to a running gateway.
 
-> **Status: draft.** The CAN settings and wiring come from a gateway in use and its original notes. The complete procedure has not yet been tried on a freshly installed Pi.
+> Last tried on 2026-12-31 on a Raspberry Pi Zero 2 W with a new installation of Raspberry Pi OS based on Debian 13. The configuration came from [an earlier card](#replace-the-sd-card), not from the example files.
 
 ## Before you start
 
@@ -232,6 +232,49 @@ sudo docker kill --signal HUP gateway-updater
 sudo docker logs --tail 20 -f gateway-updater
 ```
 
+## Replace the SD card
+
+Save the configuration from the old card and use it on the new one. It also holds the key and the device list of your Zigbee network. Do not start `zigbee2mqtt` with the example configuration instead: it creates a new network, and you would have to pair every device again.
+
+1. Save the configuration on the old system. If the gateway has no Zigbee adapter, leave out the first command.
+
+   ```sh
+   sudo docker stop zigbee2mqtt
+   sudo tar czf ~/gateway-backup.tgz -C ~/smart-gateway .
+   sudo chown $USER ~/gateway-backup.tgz
+   ```
+
+2. Copy it to your computer. The file contains passwords, so keep it private.
+
+   ```sh
+   scp pi@rpi-<name>.local:gateway-backup.tgz .
+   ```
+
+3. Turn off the Pi with `sudo poweroff` and change the card. Keep the old card unchanged until the new one works, so that you can go back to it.
+4. Follow steps 1 to 3 of this guide with the new card. SSH warns that the host key changed. Remove the old key with `ssh-keygen -R rpi-<name>.local`.
+5. Copy the file to the new system:
+
+   ```sh
+   scp gateway-backup.tgz pi@rpi-<name>.local:
+   ```
+
+6. Instead of step 4, restore the configuration on the Pi:
+
+   ```sh
+   mkdir -p ~/smart-gateway
+   sudo tar xzf ~/gateway-backup.tgz -C ~/smart-gateway
+   rm ~/gateway-backup.tgz
+   ```
+
+   If the Pi has a BME280 or an INA219, also turn on I2C: `sudo raspi-config nonint do_i2c 0`.
+
+7. Continue with steps 5 and 6. If the gateway had automatic updates, start them again:
+
+   ```sh
+   cd ~/smart-gateway
+   sudo docker compose -f docker-compose.updater.yaml up --detach
+   ```
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
@@ -241,6 +284,7 @@ sudo docker logs --tail 20 -f gateway-updater
 | `resource-monitor` logs `mqtt:` errors | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
 | `mqtt-gateway` runs, but no CAN messages get through | `can0` is missing or down: check it with `ip -details link show can0`. The log shows `CAN error` only when a command is sent to a device. After you fix the interface, the service continues by itself. |
 | `zigbee2mqtt` does not start | The adapter is missing or has another device name |
+| Docker reports a timeout while it downloads an image | Usually temporary. Run the command again. |
 | A bind mount error from Docker | A configuration file from step 4 is missing, or you did not start Docker Compose in `~/smart-gateway` |
 
 For updates and daily operation, see [Operate](../README.md#operate) in the main README.
