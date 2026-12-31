@@ -79,6 +79,16 @@ func (d *composeDocker) Logs(id string) (string, error) {
 	return string(output), err
 }
 
+func (d *composeDocker) Images(file string) ([]string, error) {
+	output, err := d.compose(file, "config", "--images")
+	return strings.Fields(output), err
+}
+
+func (d *composeDocker) RemoveImage(image string) error {
+	_, err := run("image", "rm", image)
+	return err
+}
+
 func (d *composeDocker) compose(file string, args ...string) (string, error) {
 	return run(append([]string{
 		"compose",

@@ -50,6 +50,8 @@ type Docker interface {
 	ContainerID(file, service string) (string, error)
 	State(id string) (status string, restarts int, err error)
 	Logs(id string) (string, error)
+	Images(file string) ([]string, error)
+	RemoveImage(image string) error
 }
 
 type Updater struct {
@@ -106,6 +108,7 @@ func (u *Updater) Run() Result {
 			return failed("cannot replace the compose file", err)
 		}
 		os.Remove(u.path(rejectedFile))
+		u.removeImages(previousFile)
 		return Result{StateUpdated, "all changed services work"}
 	}
 
@@ -116,6 +119,7 @@ func (u *Updater) Run() Result {
 	if err := u.restore(); err != nil {
 		return failed(problem.Error()+", and the previous version could not be restored", err)
 	}
+	u.removeImages(newFile)
 	return Result{StateRolledBack, problem.Error()}
 }
 
@@ -182,6 +186,30 @@ func (u *Updater) waitUntilStable(service, id string) error {
 	}
 	log.Printf("last messages of %s:\n%s", service, lastLines(logs, 30))
 	return fmt.Errorf("%s does not run stably", service)
+}
+
+func (u *Updater) removeImages(replacedFile string) {
+	replaced, err := u.Docker.Images(replacedFile)
+	if err != nil {
+		log.Printf("cannot list the replaced images: %v", err)
+		return
+	}
+	current, err := u.Docker.Images(currentFile)
+	if err != nil {
+		log.Printf("cannot list the current images: %v", err)
+		return
+	}
+	slices.Sort(replaced)
+	for _, image := range slices.Compact(replaced) {
+		if slices.Contains(current, image) {
+			continue
+		}
+		if err := u.Docker.RemoveImage(image); err != nil {
+			log.Printf("cannot remove an old image: %v", err)
+			continue
+		}
+		log.Printf("removed the image %s", image)
+	}
 }
 
 func (u *Updater) containers(file string) (map[string]string, error) {

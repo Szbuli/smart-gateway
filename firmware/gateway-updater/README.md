@@ -9,8 +9,11 @@ Every night between 3:00 and 3:30 it downloads the compose file. If the file cha
 1. downloads the new images while the old versions keep running
 2. replaces the services that changed one by one, and waits each time until the new version has run for three minutes without a restart
 3. replaces the file on the gateway when all of them work
+4. removes the images that it replaced
 
-If a service stops, restarts more than once or is not stable after twelve minutes, the updater starts the previous versions again. One restart is allowed, because a service can time out at its start on a slow Pi. An interrupted update continues the next night.
+If a service stops, restarts more than once or is not stable after twelve minutes, the updater starts the previous versions again and removes the images of the failed ones. One restart is allowed, because a service can time out at its start on a slow Pi. An interrupted update continues the next night.
+
+Other images on the gateway are not removed, for example those of versions that you tried by hand.
 
 It does not try a failed version of the file again, but waits for the next change.
 

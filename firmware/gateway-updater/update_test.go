@@ -22,6 +22,7 @@ type fakeDocker struct {
 	ups     []string
 	noImage bool
 	broken  string
+	removed []string
 }
 
 func (f *fakeDocker) read(file string) string {
@@ -120,6 +121,22 @@ func (f *fakeDocker) State(id string) (string, int, error) {
 
 func (f *fakeDocker) Logs(string) (string, error) { return "", f.fail("logs") }
 
+func (f *fakeDocker) Images(file string) ([]string, error) {
+	var images []string
+	for name, version := range versions(f.read(file)) {
+		images = append(images, name+":"+version)
+	}
+	return images, f.fail("images " + file)
+}
+
+func (f *fakeDocker) RemoveImage(image string) error {
+	if err := f.fail("remove " + image); err != nil {
+		return err
+	}
+	f.removed = append(f.removed, image)
+	return nil
+}
+
 type gateway struct {
 	*testing.T
 	docker  *fakeDocker
@@ -171,6 +188,13 @@ func (g *gateway) expectUps(expected ...string) {
 	g.Helper()
 	if !slices.Equal(g.docker.ups, expected) {
 		g.Errorf("started %v, expected %v", g.docker.ups, expected)
+	}
+}
+
+func (g *gateway) expectRemoved(expected ...string) {
+	g.Helper()
+	if !slices.Equal(g.docker.removed, expected) {
+		g.Errorf("removed %v, expected %v", g.docker.removed, expected)
 	}
 }
 
@@ -259,6 +283,50 @@ func TestInterruptedUpdateIsContinued(t *testing.T) {
 	}()
 	g.updater.Sleep = func(time.Duration) {}
 	g.expect(StateUpdated, "a=2 b=2")
+}
+
+func TestReplacedImagesAreRemoved(t *testing.T) {
+	g := newGateway(t, "a=2 b=1 c=2")
+	g.install("a=1 b=1 c=1 d=1")
+	g.docker.running = versions("a=1 b=1 c=1")
+	g.updater.Sleep = func(time.Duration) { g.expectRemoved() }
+	g.expect(StateUpdated, "a=2 b=1 c=2")
+	g.expectRemoved("a:1", "c:1", "d:1")
+
+	g.expect(StateCurrent, "a=2 b=1 c=2")
+	g.expectRemoved("a:1", "c:1", "d:1")
+}
+
+func TestRejectedImagesAreRemoved(t *testing.T) {
+	g := newGateway(t, "a=2 b=crash c=1")
+	g.install("a=1 b=1 c=1")
+	g.expect(StateRolledBack, "a=1 b=1 c=1")
+	g.expectRemoved("a:2", "b:crash")
+}
+
+func TestImagesAreKeptAfterAFailure(t *testing.T) {
+	g := newGateway(t, "a=2 b=crash")
+	g.install("a=no-start b=1")
+	if result := g.updater.Run(); result.State != StateFailed {
+		t.Errorf("state is %q (%s)", result.State, result.Message)
+	}
+	g.expectRemoved()
+}
+
+func TestImageErrorsDoNotFailTheUpdate(t *testing.T) {
+	for operation, removed := range map[string][]string{
+		"images " + previousFile: nil,
+		"images " + currentFile:  nil,
+		"remove a:1":             {"b:1"},
+	} {
+		t.Run(operation, func(t *testing.T) {
+			g := newGateway(t, "a=2 b=2")
+			g.install("a=1 b=1")
+			g.docker.broken = operation
+			g.expect(StateUpdated, "a=2 b=2")
+			g.expectRemoved(removed...)
+		})
+	}
 }
 
 func TestInvalidFile(t *testing.T) {
