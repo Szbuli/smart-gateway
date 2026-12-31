@@ -101,9 +101,9 @@ Hold the reset-to-defaults button (S2, connected to PB8), restart the board with
 
 ## Build and flash
 
-1. Install [STM32CubeIDE](https://www.st.com/en/development-tools/stm32cubeide.html). The project was last built with version 1.16.1.
-2. Import `firmware/f103_alarm_modul` with **File > Import > Existing Projects into Workspace**.
-3. Build the release files. This needs Python 3.9 or newer, and finds the compiler of STM32CubeIDE by itself:
+1. Install [VS Code](https://code.visualstudio.com) and its [STM32 extension](https://marketplace.visualstudio.com/items?itemName=stmicroelectronics.stm32-vscode-extension).
+2. Open the root folder of the repository. Let the extension set up the project and download the compiler. The versions are pinned in `firmware/f103_alarm_modul/.settings/bundles.store.json`.
+3. Build the release files. This needs Python 3.9 or newer, and uses the compiler of the extension:
 
    ```sh
    python firmware/tools/build.py
@@ -115,20 +115,20 @@ Hold the reset-to-defaults button (S2, connected to PB8), restart the board with
    STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/alarm-controller-<version>.hex -v -rst
    ```
 
-   `STM32_Programmer_CLI` is part of STM32CubeProgrammer. STM32CubeIDE also contains it, in `plugins/com.st.stm32cube.ide.mcu.externaltools.cubeprogrammer.*/tools/bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
+   `STM32_Programmer_CLI` is part of STM32CubeProgrammer. The extension also installs it, in `%LOCALAPPDATA%\stm32cube\bundles\programmer\<version>\bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
 5. Install later versions [over CAN](firmware/OTA.md).
 
 Flashing does not erase the settings and the counters, because they are in the FRAM.
 
-**Run** and **Debug** in STM32CubeIDE write only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
+**Debug with ST-LINK** in VS Code builds and writes only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
 
-The firmware can be at most 30,688 bytes. It fits only with size optimization (`-Os`), which is set in both build configurations.
+The firmware can be at most 30,688 bytes. It fits only with size optimization (`-Os`), which is set in both presets of `CMakePresets.json`.
 
 Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](firmware/f103_alarm_modul/Core/Inc/config/home_config.h) before a release. Home Assistant shows this version. Keep `VERSION_MAJOR` above 0, because the gateway treats 0 as a request to remove the entity.
 
-The pin and peripheral settings are in `f103_alarm_modul.ioc`, which STM32CubeMX opens. Put your own code between the `USER CODE` markers in generated files, or the next code generation deletes it.
+The pin and peripheral settings are in `f103_alarm_modul.ioc`, which [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) opens. Only changes to these need CubeMX. Put your own code between the `USER CODE` markers in generated files, or the next code generation deletes it.
 
-The firmware is linked with `slot.ld`, not with the generated `STM32F103R8TX_FLASH.ld`. If the linker reports `undefined reference to __slot_start__` after a code generation, set `slot.ld` again in **Project > Properties > C/C++ Build > Settings > MCU GCC Linker > General > Linker Script**.
+CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated sources. Add your own source files to `CMakeLists.txt` in the project folder. The firmware is linked with `slot.ld`, not with the generated `STM32F103R8Tx_FLASH.ld`.
 
 ### Source code
 

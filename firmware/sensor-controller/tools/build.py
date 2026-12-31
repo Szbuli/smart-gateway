@@ -7,7 +7,6 @@ alarm-controller-<version>.ota  update package for can_ota.py
 
 import argparse
 import concurrent.futures
-import glob
 import json
 import os
 import pathlib
@@ -33,20 +32,23 @@ TRAILER_MAGIC = 0x3141544F
 CPU = ["-mcpu=cortex-m3", "-mthumb", "-mfloat-abi=soft"]
 CFLAGS = CPU + ["--specs=nano.specs", "-std=gnu11", "-ffunction-sections", "-fdata-sections", "-Wall",
                 "-DUSE_HAL_DRIVER", "-DSTM32F103xB"]
+SOURCE_FLAGS = {"port.c": ["-Wno-int-conversion"]}  # see CMakeLists.txt
 
 
 def find_toolchain(path):
     if path:
         return pathlib.Path(path)
+    pinned = json.loads((APP / ".settings/bundles.store.json").read_text())["bundles"]
+    version = next(bundle["version"] for bundle in pinned if bundle["name"] == "gnu-tools-for-stm32")
+    bundles = os.environ.get("CUBE_BUNDLE_PATH") or os.path.expandvars("%LOCALAPPDATA%/stm32cube/bundles")
+    installed = pathlib.Path(bundles) / "gnu-tools-for-stm32" / version / "bin"
+    if installed.is_dir():
+        return installed
     compiler = shutil.which("arm-none-eabi-gcc")
     if compiler:
         return pathlib.Path(compiler).parent
-    plugin = "plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.*/tools/bin"
-    for root in ("C:/ST/STM32CubeIDE_*/STM32CubeIDE", "C:/ide/STM32CubeIDE_*/STM32CubeIDE", "/opt/st/stm32cubeide_*"):
-        found = sorted(glob.glob(f"{root}/{plugin}"))
-        if found:
-            return pathlib.Path(found[-1])
-    sys.exit("arm-none-eabi-gcc not found. Give its directory with --toolchain.")
+    sys.exit(f"gnu-tools-for-stm32 {version} not found. Open the project in VS Code with the STM32 extension, "
+             "or give the directory of arm-none-eabi-gcc with --toolchain.")
 
 
 def run(command):
@@ -63,7 +65,8 @@ def compile_all(gcc, sources, includes, optimization, directory):
     def compile_one(source):
         target = directory / ("_".join(source.relative_to(FIRMWARE).parts) + ".o")
         language = ["-x", "assembler-with-cpp"] if source.suffix == ".s" else []
-        result = run([gcc, *CFLAGS, optimization, *include_flags, *language, "-c", source, "-o", target])
+        result = run([gcc, *CFLAGS, optimization, *include_flags, *language,
+                      *SOURCE_FLAGS.get(source.name, []), "-c", source, "-o", target])
         if source.is_relative_to(APP / "Core") and result.stderr:
             print(result.stderr, end="")
         return target
@@ -120,6 +123,7 @@ def main():
     gcc = tools / "arm-none-eabi-gcc"
     folders = [APP / "Core", APP / "Drivers", APP / "Middlewares"]
     sources = sorted(path for folder in folders for path in folder.rglob("*") if path.suffix in (".c", ".s"))
+    sources.append(APP / "startup_stm32f103xb.s")
     includes = sorted({path.parent for folder in folders for path in folder.rglob("*.h")} | {APP / "Core/Inc"})
 
     BUILD.mkdir(exist_ok=True)
