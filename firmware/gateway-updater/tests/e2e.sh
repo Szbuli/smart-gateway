@@ -13,12 +13,12 @@ cleanup() {
 trap cleanup EXIT
 
 compose() {
-  local version="$1" command="$2"
+  local version="$1" command="$2" busybox="$3"
   cat << F
 services:
   resource-monitor:
     container_name: house-service
-    image: busybox:1.37
+    image: busybox:$busybox
     restart: unless-stopped
     init: true
     command: ["sh", "-c", "$command"]
@@ -40,7 +40,7 @@ works="grep -q deviceName /settings.ini && sleep 3600"
 mkdir -p "$gateway/resource-monitor" "$work/www" "$work/broker"
 echo "COMPOSE_PROFILES=can" > "$gateway/.env"
 printf '[mqtt]\nhost = broker\nport = 8883\nusername = user\npassword = secret\nbaseTopic = test/\n[rpi]\ndeviceName = house\n' > "$gateway/resource-monitor/settings.ini"
-compose v1 "$works" | tee "$gateway/docker-compose.yaml" > "$work/www/docker-compose.yaml"
+compose v1 "$works" 1.36 | tee "$gateway/docker-compose.yaml" > "$work/www/docker-compose.yaml"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=broker -addext subjectAltName=DNS:broker,DNS:localhost \
   -keyout "$work/broker/key.pem" -out "$work/broker/cert.pem" 2> /dev/null
@@ -83,12 +83,18 @@ wait_for 30 connected
 [ "$(topic test/house/gateway-updater/status)" = online ]
 topic homeassistant/sensor/gateway-updater_house/update/config
 
+image_exists() { docker image inspect "busybox:$1" > /dev/null 2>&1; }
+
 update current v1
-compose v2 "$works" > "$work/www/docker-compose.yaml"
+image_exists 1.36
+compose v2 "$works" 1.37 > "$work/www/docker-compose.yaml"
 update updated v2
+! image_exists 1.36 || { echo "the replaced image was not removed"; exit 1; }
 can="$(docker inspect -f '{{.Id}}' house-can)"
-compose v3 "echo broken; exit 1" > "$work/www/docker-compose.yaml"
+compose v3 "echo broken; exit 1" 1.36 > "$work/www/docker-compose.yaml"
 update "rolled back" v2
+! image_exists 1.36 || { echo "the image of the failed version was not removed"; exit 1; }
+image_exists 1.37
 update "rolled back" v2
 [ "$(docker inspect -f '{{.Id}}' house-can)" = "$can" ] || { echo "an unchanged service was replaced"; exit 1; }
 [ -z "$(docker compose --project-name house ps --all --quiet unused 2> /dev/null)" ]

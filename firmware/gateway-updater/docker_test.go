@@ -106,6 +106,10 @@ func TestHostDirectoryIsNotFound(t *testing.T) {
 func TestComposeCommands(t *testing.T) {
 	docker := &composeDocker{"/gateway", "/home/pi/smart-gateway"}
 	for expected, call := range map[string]func() error{
+		"config --images": func() error {
+			_, err := docker.Images(newFile)
+			return err
+		},
 		"config --quiet":           func() error { return docker.Validate(newFile) },
 		"pull --quiet":             func() error { return docker.Pull(newFile) },
 		"up --detach mqtt-gateway": func() error { return docker.Up(newFile, "mqtt-gateway") },
@@ -129,6 +133,21 @@ func TestComposeCommands(t *testing.T) {
 	}
 }
 
+func TestImageIsRemovedWithoutForce(t *testing.T) {
+	docker := &composeDocker{"/gateway", "/home/pi/smart-gateway"}
+	calls := installFakeDocker(t, "")
+	if err := docker.RemoveImage("szbuli/mqtt-gateway:1.0.3"); err != nil {
+		t.Fatal(err)
+	}
+	if content, _ := os.ReadFile(calls); strings.TrimSpace(string(content)) != "image rm szbuli/mqtt-gateway:1.0.3" {
+		t.Errorf("called %s", content)
+	}
+	t.Setenv("FAKE_DOCKER_FAILS", "yes")
+	if err := docker.RemoveImage("szbuli/mqtt-gateway:1.0.3"); err == nil {
+		t.Error("the error was lost")
+	}
+}
+
 func TestDockerAnswers(t *testing.T) {
 	docker := &composeDocker{"/gateway", "/home/pi/smart-gateway"}
 
@@ -136,6 +155,11 @@ func TestDockerAnswers(t *testing.T) {
 	services, err := docker.Services(newFile)
 	if err != nil || !slices.Equal(services, []string{"mqtt-gateway", "zigbee2mqtt"}) {
 		t.Errorf("services are %v, %v", services, err)
+	}
+
+	images, err := docker.Images(newFile)
+	if err != nil || !slices.Equal(images, []string{"mqtt-gateway", "zigbee2mqtt"}) {
+		t.Errorf("images are %v, %v", images, err)
 	}
 
 	t.Setenv("FAKE_DOCKER_OUTPUT", "0123abcd\n")
