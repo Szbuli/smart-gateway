@@ -133,6 +133,17 @@ sudo docker run --rm hello-world
 sudo docker compose version
 ```
 
+### Keep dhcpcd away from Docker on Debian 11 and older
+
+There, `dhcpcd` manages the network and also handles the virtual interfaces that Docker creates at every container start. Its memory use grew to about 200 MB on a gateway where containers had restarted thousands of times. Exclude these interfaces:
+
+```sh
+printf '\ndenyinterfaces veth*\n' | sudo tee -a /etc/dhcpcd.conf
+sudo reboot
+```
+
+If the file has `interface` or `ssid` lines, move the new line above the first one, because the options after them apply only to that interface or network. Newer versions use NetworkManager and do not need this.
+
 ## 4. Create the configuration
 
 1. Download the repository and copy the files you need:
