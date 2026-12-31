@@ -1,6 +1,7 @@
 mqtt.properties
+/mqtt-gateway
+/mqtt-gateway.exe
 /.gradle/
 /bin/
-/.settings/
-.classpath
 /build/
+/cover.out

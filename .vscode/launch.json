@@ -5,17 +5,10 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "type": "java",
-            "name": "Current File",
+            "type": "go",
+            "name": "mqtt-gateway",
             "request": "launch",
-            "mainClass": "${file}"
-        },
-        {
-            "type": "java",
-            "name": "Main",
-            "request": "launch",
-            "mainClass": "hu.szbuli.smarthome.rpi.mqtt.proxy.Main",
-            "projectName": "mqtt-gateway",
+            "program": "${workspaceFolder}/firmware/mqtt-gateway",
             "cwd": "${workspaceFolder}/firmware/mqtt-gateway"
         }
     ]

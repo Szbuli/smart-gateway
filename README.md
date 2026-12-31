@@ -22,7 +22,7 @@ flowchart LR
 
 | Path | Contents |
 |---|---|
-| [firmware/mqtt-gateway](firmware/mqtt-gateway/README.md) | Java service that translates between CAN and MQTT |
+| [firmware/mqtt-gateway](firmware/mqtt-gateway/README.md) | Go service that translates between CAN and MQTT |
 | [firmware/resource-monitor](firmware/resource-monitor/README.md) | Python service that publishes Pi status and sensor readings |
 | [firmware/zigbee2mqtt](firmware/zigbee2mqtt) | Example configuration for the stock [Zigbee2MQTT](https://www.zigbee2mqtt.io/) image |
 | [firmware/docker-compose.yaml](firmware/docker-compose.yaml) | Runs the services on the Pi |

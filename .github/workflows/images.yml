@@ -78,32 +78,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Java
-        if: matrix.service == 'mqtt-gateway'
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Test mqtt-gateway
-        if: matrix.service == 'mqtt-gateway'
-        working-directory: firmware/mqtt-gateway
-        run: sh gradlew test
-
       - name: Set up Go
-        if: matrix.service == 'gateway-updater'
+        if: matrix.service != 'resource-monitor'
         uses: actions/setup-go@v7
         with:
-          go-version-file: firmware/gateway-updater/go.mod
-          cache-dependency-path: firmware/gateway-updater/go.sum
+          go-version-file: firmware/${{ matrix.service }}/go.mod
+          cache-dependency-path: firmware/${{ matrix.service }}/go.sum
 
-      - name: Test gateway-updater
-        if: matrix.service == 'gateway-updater'
-        working-directory: firmware/gateway-updater
+      - name: Create a virtual CAN interface
+        if: matrix.service == 'mqtt-gateway'
+        run: |
+          if sudo apt-get update && sudo apt-get install -y can-utils "linux-modules-extra-$(uname -r)" &&
+            sudo modprobe vcan && sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up; then
+            echo "TEST_CAN_INTERFACE=vcan0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No virtual CAN interface, the CAN socket is not tested"
+          fi
+
+      - name: Test the Go service
+        if: matrix.service != 'resource-monitor'
+        working-directory: firmware/${{ matrix.service }}
         run: |
           test -z "$(gofmt -l .)"
           go vet ./...
-          go test -race ./...
+          go test -race -cover ./...
 
       - uses: docker/setup-buildx-action@v4
 
@@ -118,10 +116,7 @@ jobs:
       - name: Check the version in the mqtt-gateway image
         if: matrix.service == 'mqtt-gateway'
         run: |
-          container="$(docker create "$IMAGE:test")"
-          docker cp "$container:/usr/src/mqtt-gateway.jar" "$RUNNER_TEMP/mqtt-gateway.jar"
-          docker rm "$container"
-          unzip -p "$RUNNER_TEMP/mqtt-gateway.jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $VERSION"
+          docker run --rm "$IMAGE:test" 2>&1 | grep -F "mqtt-gateway $VERSION"
 
       - name: Test resource-monitor in the image
         if: matrix.service == 'resource-monitor'

@@ -4,7 +4,7 @@ Raspberry Pi gateway that connects CAN and Zigbee devices to Home Assistant over
 
 Three subprojects contain code, and each has its own `AGENTS.md`. Read it before you change anything there:
 
-- `firmware/mqtt-gateway`: Java, Gradle
+- `firmware/mqtt-gateway`: Go
 - `firmware/resource-monitor`: Python, Pipenv
 - `firmware/gateway-updater`: Go
 

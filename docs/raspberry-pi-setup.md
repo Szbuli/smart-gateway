@@ -133,6 +133,17 @@ sudo docker run --rm hello-world
 sudo docker compose version
 ```
 
+### Keep dhcpcd away from Docker on Debian 11 and older
+
+There, `dhcpcd` manages the network and also handles the virtual interfaces that Docker creates at every container start. Its memory use grew to about 200 MB on a gateway where containers had restarted thousands of times. Exclude these interfaces:
+
+```sh
+printf '\ndenyinterfaces veth*\n' | sudo tee -a /etc/dhcpcd.conf
+sudo reboot
+```
+
+If the file has `interface` or `ssid` lines, move the new line above the first one, because the options after them apply only to that interface or network. Newer versions use NetworkManager and do not need this.
+
 ## 4. Create the configuration
 
 1. Download the repository and copy the files you need:
@@ -228,7 +239,7 @@ sudo docker logs --tail 20 -f gateway-updater
 | `can0` does not exist | The lines in `config.txt` are missing or under the wrong section. Check `sudo dmesg \| grep mcp251`. |
 | `can0` is up, but `candump` shows nothing | Wrong bit rate, wiring or termination |
 | `resource-monitor` keeps restarting, or logs `Cannot connect to the broker` | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
-| `mqtt-gateway` runs, but no CAN messages get through | `can0` was not up when the service started. Fix the interface, then run `sudo docker compose restart mqtt-gateway`. |
+| `mqtt-gateway` runs, but no CAN messages get through | `can0` is missing or down: check it with `ip -details link show can0`. The log shows `CAN error` only when a command is sent to a device. After you fix the interface, the service continues by itself. |
 | `zigbee2mqtt` does not start | The adapter is missing or has another device name |
 | A bind mount error from Docker | A configuration file from step 4 is missing, or you did not start Docker Compose in `~/smart-gateway` |
 

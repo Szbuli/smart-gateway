@@ -4,21 +4,21 @@ Translates messages between the CAN bus and MQTT in both directions. It also tra
 
 ## Build and test
 
-You need JDK 17 or 21. The Gradle wrapper downloads Gradle itself.
+You need Go 1.27 or newer.
 
 ```sh
-./gradlew test
-./gradlew shadowJar    # creates build/libs/mqtt-gateway.jar
+go test ./...
+go build
 ```
 
 ## Run
 
 ```sh
 cp mqtt.example.properties mqtt.properties    # then fill in the broker details
-java -jar build/libs/mqtt-gateway.jar
+./mqtt-gateway
 ```
 
-CAN access needs 64-bit ARM Linux, because the bundled SocketCAN library is built only for that, and an interface named `can0` that is already up.
+CAN access needs Linux and an interface named `can0` that is already up.
 
 | Option | Default | File |
 |---|---|---|
@@ -39,6 +39,8 @@ In the Docker image `config.csv` and `deviceTypes.json` are built in, so changin
 | `mqttBaseTopic` | prefix of the gateway's own topics |
 | `gatewayName` | name of this gateway, used in topics and in Home Assistant |
 
+The file has the format of Java properties: write a backslash as `\\`, and characters outside ISO-8859-1 as `\uXXXX`. Save it as ISO-8859-1 if it has accented characters.
+
 ### config.csv
 
 Each row maps one CAN topic ID to one MQTT topic.
@@ -53,8 +55,8 @@ Each row maps one CAN topic ID to one MQTT topic.
 | Converter | CAN payload | MQTT payload |
 |---|---|---|
 | `uint8ToOnOff` | 1 byte, 0 or non-zero | `OFF` or `ON` |
-| `uint8ToNumber` | 1 byte | decimal number |
-| `uint16ToNumber` | 2 bytes | decimal number |
+| `uint8ToNumber` | 1 byte | decimal number up to 255 |
+| `uint16ToNumber` | 2 bytes; big-endian from the devices, little-endian to them | decimal number up to 65535 |
 | `uint64ToNumber` | 8 bytes, big-endian | decimal number |
 | `heartbeat` | ignored | `online`; `offline` after about 70 seconds of silence |
 | `config/<type>` | device description | Home Assistant discovery JSON |
