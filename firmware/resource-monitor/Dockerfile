@@ -1,25 +1,18 @@
-FROM python:3.9-bookworm AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
-RUN pip install pipenv
+ARG TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go VERSION ./
+COPY internal internal
+RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /resource-monitor .
 
-ENV CFLAGS="-fcommon"
+FROM scratch AS runtime
 
-ENV PIPENV_VENV_IN_PROJECT=1
-ADD Pipfile.lock Pipfile /usr/src/
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /resource-monitor /usr/src/resource-monitor
 
 WORKDIR /usr/src
 
-RUN pipenv sync
-
-FROM python:3.9-slim-bookworm AS runtime
-
-RUN mkdir -v /usr/src/.venv
-
-COPY --from=builder /usr/src/.venv/ /usr/src/.venv/
-ENV PATH="/usr/src/.venv/bin:$PATH"
-
-ADD src VERSION /usr/src/
-
-WORKDIR /usr/src/
-
-CMD ["python", "main.py"]
+ENTRYPOINT ["./resource-monitor"]

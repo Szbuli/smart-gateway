@@ -10,6 +10,13 @@
             "request": "launch",
             "program": "${workspaceFolder}/firmware/mqtt-gateway",
             "cwd": "${workspaceFolder}/firmware/mqtt-gateway"
+        },
+        {
+            "type": "go",
+            "name": "resource-monitor",
+            "request": "launch",
+            "program": "${workspaceFolder}/firmware/resource-monitor",
+            "cwd": "${workspaceFolder}/firmware/resource-monitor"
         }
     ]
 }

@@ -1,0 +1,250 @@
+{
+  "homeassistant/binary_sensor/resource-monitor_dev/status/config": {
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "connectivity",
+    "name": "smarthome/rpi/dev/resource-monitor/status",
+    "payload_off": "offline",
+    "payload_on": "online",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/status",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/status"
+  },
+  "homeassistant/binary_sensor/resource-monitor_dev/tamper/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/tamper"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "lock",
+    "name": "smarthome/rpi/dev/resource-monitor/tamper",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/tamper",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/tamper"
+  },
+  "homeassistant/sensor/resource-monitor_dev/averageLoad/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/core-load"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "name": "smarthome/rpi/dev/resource-monitor/core/load",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/core/load",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/core/load",
+    "unit_of_measurement": "%"
+  },
+  "homeassistant/sensor/resource-monitor_dev/coreTemperature/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/core-temperature"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "temperature",
+    "name": "smarthome/rpi/dev/resource-monitor/core/temperature",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/core/temperature",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/core/temperature",
+    "unit_of_measurement": "°C"
+  },
+  "homeassistant/sensor/resource-monitor_dev/current/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/ina219"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "current",
+    "name": "smarthome/rpi/dev/resource-monitor/current",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/current",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/current",
+    "unit_of_measurement": "A"
+  },
+  "homeassistant/sensor/resource-monitor_dev/diskUsage/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/disk-usage"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "name": "smarthome/rpi/dev/resource-monitor/core/disk/usage",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/core/disk/usage",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/core/disk/usage",
+    "unit_of_measurement": "%"
+  },
+  "homeassistant/sensor/resource-monitor_dev/humidity/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/bme280"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "humidity",
+    "name": "smarthome/rpi/dev/resource-monitor/humidity",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/humidity",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/humidity",
+    "unit_of_measurement": "%"
+  },
+  "homeassistant/sensor/resource-monitor_dev/ipAddress/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "name": "smarthome/rpi/dev/resource-monitor/ip",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/ip",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/ip"
+  },
+  "homeassistant/sensor/resource-monitor_dev/power/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/ina219"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "power",
+    "name": "smarthome/rpi/dev/resource-monitor/power",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/power",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/power",
+    "unit_of_measurement": "W"
+  },
+  "homeassistant/sensor/resource-monitor_dev/temperature/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/bme280"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "temperature",
+    "name": "smarthome/rpi/dev/resource-monitor/temperature",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/temperature",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/temperature",
+    "unit_of_measurement": "°C"
+  },
+  "homeassistant/sensor/resource-monitor_dev/voltage/config": {
+    "availability": [
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/status"
+      },
+      {
+        "topic": "smarthome/rpi/dev/resource-monitor/availability/ina219"
+      }
+    ],
+    "availability_mode": "all",
+    "device": {
+      "identifiers": "Resource monitor - dev",
+      "manufacturer": "zbl",
+      "model": "Resource monitor",
+      "name": "Resource monitor - dev",
+      "sw_version": "2.0.0"
+    },
+    "device_class": "voltage",
+    "name": "smarthome/rpi/dev/resource-monitor/voltage",
+    "platform": "mqtt",
+    "state_topic": "smarthome/rpi/dev/resource-monitor/voltage",
+    "unique_id": "smarthome/rpi/dev/resource-monitor/voltage",
+    "unit_of_measurement": "V"
+  }
+}

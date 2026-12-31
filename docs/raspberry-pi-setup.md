@@ -14,7 +14,7 @@ You need:
 - a Zigbee USB adapter that [Zigbee2MQTT supports](https://www.zigbee2mqtt.io/guide/adapters/), if you use Zigbee devices; the example configuration is for a CC2652R stick such as the Electrolama zzh
 - the host name, port, user name and password of your MQTT broker
 
-The broker must accept TLS connections with a certificate from a public authority such as Let's Encrypt. The services reject self-signed certificates.
+The broker must support MQTT 5 and accept TLS connections with a certificate from a public authority such as Let's Encrypt. The services reject self-signed certificates.
 
 Choose a short, unique name for each gateway, such as `house`. This guide writes it as `<name>`.
 
@@ -202,7 +202,7 @@ The services start again by themselves after a reboot.
    sudo docker compose ps
    ```
 
-2. The logs should show that the services connected to the broker: `connected to mqtt` from `mqtt-gateway` and `Connected with result code 0` from `resource-monitor`.
+2. The logs should show that the services connected to the broker: `connected to mqtt` from `mqtt-gateway` and from `resource-monitor`.
 
    ```sh
    sudo docker compose logs --tail 50
@@ -238,7 +238,7 @@ sudo docker logs --tail 20 -f gateway-updater
 |---|---|
 | `can0` does not exist | The lines in `config.txt` are missing or under the wrong section. Check `sudo dmesg \| grep mcp251`. |
 | `can0` is up, but `candump` shows nothing | Wrong bit rate, wiring or termination |
-| `resource-monitor` keeps restarting, or logs `Cannot connect to the broker` | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
+| `resource-monitor` logs `mqtt:` errors | It cannot reach the broker or does not trust its certificate. Repeat the last check of step 4. |
 | `mqtt-gateway` runs, but no CAN messages get through | `can0` is missing or down: check it with `ip -details link show can0`. The log shows `CAN error` only when a command is sent to a device. After you fix the interface, the service continues by itself. |
 | `zigbee2mqtt` does not start | The adapter is missing or has another device name |
 | A bind mount error from Docker | A configuration file from step 4 is missing, or you did not start Docker Compose in `~/smart-gateway` |

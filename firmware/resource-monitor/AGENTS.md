@@ -1,36 +1,42 @@
 # resource-monitor
 
-Python service that publishes Raspberry Pi status and sensor readings to MQTT. Usage and configuration are in [README.md](README.md); shared conventions are in the [root AGENTS.md](../../AGENTS.md).
+Go service that publishes Raspberry Pi status and sensor readings to MQTT. Usage and configuration are in [README.md](README.md); shared conventions are in the [root AGENTS.md](../../AGENTS.md).
 
 ## Commands
 
 ```sh
-pipenv sync --dev
-pipenv run python src/main.py
-pipenv run python -m unittest discover -s tests
-pipenv run pylint src
-pipenv run autopep8 --in-place <file>
+gofmt -l .
+go vet ./...
+go test -coverpkg=./... -coverprofile=cover.out ./...
+go tool cover -func=cover.out
 ```
 
-The unit tests cover only `mqtt_manager.py`. They need just the `paho-mqtt` package, so they also run on a development PC. The service itself needs Raspberry Pi hardware and libraries. If you could not try a change on a Pi, say so.
+Keep the total test coverage above 95%. The tests replace the I2C chips and the tamper pin with fakes. Try a change of `internal/sensor` on a Pi that has the sensor, and say so if you could not.
 
 ## Structure
 
-- `main.py` reads `settings.ini`, creates the enabled sensors and runs two Timeloop jobs: `read_loop` every 5 seconds and `publish_loop` every 60 seconds.
-- `rpi_status.py`, `bme280.py` and `ina219.py` each hold a class with `read()` and `publish()`. `read()` smooths values with `stat_util.smooth`, and `publish()` sends the smoothed value. CPU load is the exception: it is read directly when published.
-- `tamper.py` is event driven: a GPIO edge wakes a thread that debounces the pin and publishes changes.
-- `mqtt_manager.py` waits for the broker at startup, and paho reconnects after a lost connection. Messages published while offline are lost. Anything that is not published regularly therefore has to be registered with `addConnectListener`, which sends it after every connection.
-- `mqtt_topics.py` holds the topic names, and `ha_discovery.py` the Home Assistant registration.
+| Package | Content |
+|---|---|
+| `main` | wiring of the packages |
+| `internal/config` | `settings.ini` |
+| `internal/mqtt` | broker connection |
+| `internal/sensor` | state of the Pi, BME280, INA219 and the tamper switch |
+| `internal/monitor` | schedule, smoothing, publishing and Home Assistant discovery |
 
-Modules import each other by plain name (`import mqtt_topics`), because `src/` is copied flat into the image. Keep it that way.
+`Monitor.Run` is a single loop that reads the sensors, handles the tamper switch and publishes. Send new events to it through a channel, so that nothing else has to be locked.
 
-The code uses paho-mqtt 2 with the version 1 callback API, so callbacks take the old argument lists.
+## Keep in mind
+
+- Messages published while offline are lost. Everything that is not published regularly has to be sent after every connection, in the `Connections` case of `Monitor.Run`.
+- `internal/monitor/testdata/discovery.json` holds the expected discovery messages. The entities in Home Assistant depend on them.
+- `gateway-updater` reads the `mqtt` and `rpi` sections of the same `settings.ini` with its own parser, so keep the two compatible.
+- A sensor that fails must not stop the service: a container that restarts all the time overloads the Pi. `Monitor` publishes the state of each sensor under `availability/`, so that Home Assistant does not show an old value as current.
+- The INA219 settings assume a shunt resistor of 0.1 ohm.
+- The Pi Zero 2 W has 512 MB for all services, so keep the memory use low.
 
 ## Add a sensor
 
-1. Create a class with `read()` and `publish()` in a new module. Take initial readings in the constructor, because smoothing needs a previous value.
-2. Add its topics to `mqtt_topics.py` and a `register...` method to `ha_discovery.py`.
-3. Add an on/off switch to `[sensors]` in `settings.ini.example`. `main.py` reads it without a default, so existing `settings.ini` files need it too, unless you add a fallback.
-4. In `main.py`, create the sensor when enabled, pass its `register...` method to `addConnectListener`, and call the sensor from `read_loop` and `publish_loop`.
-5. Install new dependencies with `pipenv install`, so that `Pipfile.lock` is updated: the image is built from the lock file.
-6. Update the tables in the README.
+1. Implement `sensor.Sensor` in a new file of `internal/sensor`. `NewINA219` is an example for I2C. `Quantities` describes the topics and the Home Assistant entities, and `Read` returns the values in the same order.
+2. Add an on/off switch to `[sensors]` in `settings.ini.example` and to `config.Settings`. A missing switch means off.
+3. Create the sensor in `splitSensors` in `main.go`.
+4. Update the tables in the README.
