@@ -8,6 +8,8 @@ Three subprojects contain code, and each has its own `AGENTS.md`. Read it before
 - `firmware/resource-monitor`: Go
 - `firmware/gateway-updater`: Go
 
+`firmware/can-ota` is a Python script that runs on the gateway by hand, without a Docker image or a `VERSION`. Its tests are in the alarm-controller repository.
+
 `firmware/zigbee2mqtt` is only an example configuration. `board/` holds Eagle files; do not edit them as text.
 
 ## Shared conventions
