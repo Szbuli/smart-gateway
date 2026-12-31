@@ -24,6 +24,8 @@ The bus runs at 500 kbit/s. Every message is a data frame with a 29-bit extended
 | 80-94 | alarm controller: counter values |
 | 100-123 | relay controller |
 | 200-214 | alarm controller: setting the counters |
+| 300-302 | alarm controller: [firmware update](../firmware/can-ota/README.md#protocol), not in `config.csv` |
+| 310-312 | relay controller: reserved for the firmware update |
 
 ## Payloads
 

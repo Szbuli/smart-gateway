@@ -26,6 +26,7 @@ flowchart LR
 | [firmware/resource-monitor](firmware/resource-monitor/README.md) | Go service that publishes Pi status and sensor readings |
 | [firmware/zigbee2mqtt](firmware/zigbee2mqtt) | Example configuration for the stock [Zigbee2MQTT](https://www.zigbee2mqtt.io/) image |
 | [firmware/docker-compose.yaml](firmware/docker-compose.yaml) | Runs the services on the Pi |
+| [firmware/can-ota](firmware/can-ota/README.md) | Script that updates the firmware of the CAN devices |
 | [board](board/README.md) | Eagle design files of the Raspberry Pi header board |
 | [firmware/gateway-updater](firmware/gateway-updater/README.md) | Go service that updates a gateway every night from the compose file on `master` |
 | [docs](docs) | [Installation guide](docs/raspberry-pi-setup.md) and [CAN protocol](docs/can-protocol.md) |
