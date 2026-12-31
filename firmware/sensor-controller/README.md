@@ -25,7 +25,7 @@ flowchart LR
 |---|---|
 | [firmware/f103_alarm_modul](firmware/f103_alarm_modul) | Firmware, for the STM32F103 board |
 | [firmware/bootloader](firmware/bootloader) | Bootloader that selects the firmware to start |
-| [firmware/tools](firmware/tools) | Build script and CAN updater |
+| [firmware/tools](firmware/tools) | Build script |
 | [board](board) | Autodesk EAGLE schematic and board |
 
 ## Hardware

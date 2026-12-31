@@ -2,7 +2,7 @@
 """Builds the release files of the alarm controller into firmware/build.
 
 alarm-controller-<version>.hex  bootloader and firmware, for the first flashing with an ST-LINK
-alarm-controller-<version>.ota  update package for can_ota.py
+alarm-controller-<version>.ota  update package for can-ota in the smart-gateway repository
 """
 
 import argparse
