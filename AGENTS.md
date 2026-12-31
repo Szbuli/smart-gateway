@@ -5,7 +5,7 @@ Raspberry Pi gateway that connects CAN and Zigbee devices to Home Assistant over
 Three subprojects contain code, and each has its own `AGENTS.md`. Read it before you change anything there:
 
 - `firmware/mqtt-gateway`: Go
-- `firmware/resource-monitor`: Python, Pipenv
+- `firmware/resource-monitor`: Go
 - `firmware/gateway-updater`: Go
 
 `firmware/zigbee2mqtt` is only an example configuration. `board/` holds Eagle files; do not edit them as text.

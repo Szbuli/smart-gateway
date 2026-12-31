@@ -8,7 +8,7 @@ services:
   resource-monitor:
     container_name: resource-monitor
     logging: *logging
-    image: szbuli/resource-monitor:1.1.0
+    image: szbuli/resource-monitor:2.0.0
     restart: unless-stopped
     network_mode: host
     privileged: true

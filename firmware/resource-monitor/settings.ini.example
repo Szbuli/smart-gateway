@@ -1,5 +1,3 @@
-[logger]
-logLevel = INFO
 [mqtt]
 host = host
 port = 8883

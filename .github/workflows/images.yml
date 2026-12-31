@@ -54,7 +54,7 @@ jobs:
             echo "$service $version, already published: $published"
 
             if [ "$EVENT" = pull_request ]; then
-              if $published && ! git diff --quiet "$BASE...HEAD" -- "$dir" ":(exclude)$dir/*.md" ":(exclude)$dir/tests"; then
+              if $published && ! git diff --quiet "$BASE...HEAD" -- "$dir" ":(exclude)$dir/*.md" ":(exclude)$dir/tests" ":(exclude,glob)$dir/**/*_test.go" ":(exclude,glob)$dir/**/testdata/**"; then
                 echo "::warning file=$dir/VERSION::$service changed, but $version is already published. Raise VERSION to release the change."
               fi
             elif $published; then
@@ -79,7 +79,6 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up Go
-        if: matrix.service != 'resource-monitor'
         uses: actions/setup-go@v7
         with:
           go-version-file: firmware/${{ matrix.service }}/go.mod
@@ -96,7 +95,6 @@ jobs:
           fi
 
       - name: Test the Go service
-        if: matrix.service != 'resource-monitor'
         working-directory: firmware/${{ matrix.service }}
         run: |
           test -z "$(gofmt -l .)"
@@ -113,25 +111,10 @@ jobs:
           load: true
           tags: ${{ env.IMAGE }}:test
 
-      - name: Check the version in the mqtt-gateway image
-        if: matrix.service == 'mqtt-gateway'
+      - name: Check the version in the image
+        if: matrix.service != 'gateway-updater'
         run: |
-          docker run --rm "$IMAGE:test" 2>&1 | grep -F "mqtt-gateway $VERSION"
-
-      - name: Test resource-monitor in the image
-        if: matrix.service == 'resource-monitor'
-        run: |
-          [ "$(docker run --rm "$IMAGE:test" python -c 'import version; print(version.read())')" = "$VERSION" ]
-          docker run --rm -v "$PWD/firmware/resource-monitor/tests:/usr/tests:ro" "$IMAGE:test" \
-            python -B -m unittest discover -s /usr/tests
-          docker run --rm "$IMAGE:test" python -c "
-          from importlib.util import find_spec
-          for name in ('board', 'busio', 'adafruit_bme280', 'adafruit_ina219', 'gpiozero', 'timeloop'):
-              assert find_spec(name), name
-          try:
-              import RPi.GPIO
-          except RuntimeError as e:
-              assert 'Raspberry Pi' in str(e), e"
+          docker run --rm "$IMAGE:test" 2>&1 | grep -F "${{ matrix.service }} $VERSION"
 
       - name: Test the gateway-updater image with a real Docker
         if: matrix.service == 'gateway-updater'
