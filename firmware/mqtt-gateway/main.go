@@ -9,6 +9,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/can"
+	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/config"
+	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/gateway"
+	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/mqtt"
+	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/routing"
 )
 
 //go:embed VERSION
@@ -41,42 +47,42 @@ func run(args []string, signals <-chan os.Signal) error {
 	version := strings.TrimSpace(versionFile)
 	log.Printf("mqtt-gateway %s", version)
 
-	settings, err := readSettings(*mqttFile)
+	settings, err := config.ReadSettings(*mqttFile)
 	if err != nil {
 		return err
 	}
-	routes, err := readRoutes(*routesFile)
+	routes, err := routing.ReadRoutes(*routesFile)
 	if err != nil {
 		return err
 	}
-	deviceTypes, err := readDeviceTypes(*deviceTypesFile)
+	deviceTypes, err := config.ReadDeviceTypes(*deviceTypesFile)
 	if err != nil {
 		return err
 	}
 
-	stats := &Stats{}
-	mqtt := newMQTTClient(settings, stats)
-	heartbeats := newHeartbeats(func(statusTopic string) Connection {
-		return connectDevice(settings, stats, statusTopic)
+	stats := &gateway.Stats{}
+	client := mqtt.NewClient(settings, stats.RecordMQTTError)
+	heartbeats := gateway.NewHeartbeats(func(statusTopic string) gateway.Connection {
+		return mqtt.ConnectDevice(settings, stats.RecordMQTTError, statusTopic)
 	})
-	gateway := &Gateway{
-		name:        settings.gatewayName,
-		routes:      routes,
-		deviceTypes: deviceTypes,
-		mqtt:        mqtt,
-		heartbeats:  heartbeats,
-		stats:       stats,
-		canQueue:    make(chan CANMessage, canQueueSize),
+	bridge := &gateway.Gateway{
+		Name:        settings.GatewayName,
+		Routes:      routes,
+		DeviceTypes: deviceTypes,
+		MQTT:        client,
+		Heartbeats:  heartbeats,
+		Stats:       stats,
+		CANQueue:    make(chan can.Message, canQueueSize),
 	}
-	canSender := newCANSender(func() (CANSocket, error) { return openCANSender(canInterface) }, stats)
+	sender := can.NewSender(canInterface, stats.RecordCANError)
 
-	mqtt.connect(routes.subscriptions(), gateway.handleMQTT, func() {
-		publishGatewayDiscovery(mqtt, settings, version)
+	client.Connect(routes.Subscriptions(), bridge.HandleMQTT, func() {
+		gateway.PublishGatewayDiscovery(client, settings, version)
 	})
-	go heartbeats.run(time.Tick(heartbeatInterval))
-	go stats.run(mqtt, settings, time.Tick(statsInterval))
-	go canSender.run(gateway.canQueue, time.Tick(canRetryInterval))
-	go receiveCAN(openCANReceiver, gateway.handleCAN, stats, canReconnectDelay)
+	go heartbeats.Run(time.Tick(gateway.HeartbeatInterval))
+	go stats.Run(client, settings, time.Tick(gateway.StatsInterval))
+	go sender.Run(bridge.CANQueue, time.Tick(canRetryInterval))
+	go can.Receive(bridge.HandleCAN, stats.RecordCANError, canReconnectDelay)
 
 	<-signals
 	return nil

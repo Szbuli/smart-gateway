@@ -4,3 +4,4 @@ mqtt.properties
 /.gradle/
 /bin/
 /build/
+/cover.out

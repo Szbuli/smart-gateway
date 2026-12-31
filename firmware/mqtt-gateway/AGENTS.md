@@ -7,10 +7,11 @@ Go service that bridges CAN and MQTT. Usage and configuration are in [README.md]
 ```sh
 gofmt -l .
 go vet ./...
-go test -cover ./...
+go test -coverpkg=./... -coverprofile=cover.out ./...
+go tool cover -func=cover.out
 ```
 
-Opening a CAN socket works only on Linux, where `can_linux_test.go` tests it on a virtual interface. This needs `can-utils`, and the name of the interface in `TEST_CAN_INTERFACE`:
+Opening a CAN socket works only on Linux, where `internal/can/socket_linux_test.go` tests it on a virtual interface. This needs `can-utils`, and the name of the interface in `TEST_CAN_INTERFACE`:
 
 ```sh
 sudo modprobe vcan
@@ -19,12 +20,25 @@ sudo ip link set vcan0 up
 TEST_CAN_INTERFACE=vcan0 go test ./...
 ```
 
-Keep the test coverage above 95%. `mqtt_test.go` starts a real MQTT broker in the test process, so test the behaviour of the connection there.
+Keep the total test coverage above 95%. `internal/mqtt/client_test.go` starts a real MQTT broker in the test process, so test the behaviour of the connection there.
+
+## Structure
+
+| Package | Content |
+|---|---|
+| `main` | command line, wiring of the packages |
+| `internal/can` | CAN frames, socket, receiving and sending |
+| `internal/mqtt` | broker connection, outbox, connection of each CAN device |
+| `internal/config` | `mqtt.properties` and `deviceTypes.json` |
+| `internal/routing` | `config.csv` and the converters |
+| `internal/gateway` | bridge between CAN and MQTT, discovery, heartbeats, statistics |
+
+`can`, `config` and `routing` import no other package of the gateway, `mqtt` only `config`. `can` and `mqtt` report errors through a callback, so that they do not depend on the statistics.
 
 ## Data flow
 
-- CAN to MQTT: `receiveCAN` → `Gateway.handleCAN` → converter, `Heartbeats` or `publishDiscovery` → `MQTTClient.publish`
-- MQTT to CAN: `MQTTClient` → `Gateway.handleMQTT` → `canQueue` → `CANSender`
+- CAN to MQTT: `can.Receive` → `Gateway.HandleCAN` → converter, `Heartbeats` or `publishDiscovery` → `mqtt.Client.Publish`
+- MQTT to CAN: `mqtt.Client` → `Gateway.HandleMQTT` → `CANQueue` → `can.Sender`
 
 The gateway subscribes to every topic in `config.csv` except the `heartbeat` and `config/*` rows, using `noLocal` so that it does not receive its own messages. This needs MQTT 5.
 
@@ -32,7 +46,7 @@ The gateway subscribes to every topic in `config.csv` except the `heartbeat` and
 
 The client IDs are fixed. After a power cut the broker therefore replaces the old connections at once. With random IDs it would publish their last wills later, over the new `online`.
 
-While the broker is unreachable, `Outbox` keeps only the latest message of each topic. While connected it keeps every message, so that short pulses are not lost.
+While the broker is unreachable, the outbox keeps only the latest message of each topic. While connected it keeps every message, so that short pulses are not lost.
 
 A command that cannot be sent to the CAN bus is dropped, after one attempt on a new socket. Never keep commands until the bus works again: a relay would switch at an unexpected time. Only the values of `retain=true` topics are sent again, because they are settings. If the interface is up but no device acknowledges, a few frames still wait in the kernel; the small send buffer of the socket limits their number.
 
@@ -52,5 +66,5 @@ The Pi Zero 2 W has 512 MB for all services, so keep the memory use low. The MQT
 
 - **New entity on an existing device:** add rows to `config.csv`: one for the state topic and, if none fits, one for discovery. No code change is needed.
 - **New device type:** add it to `deviceTypes.json`, and add its topics to `config.csv`.
-- **New converter:** add it to `converters` in `converter.go`. Add tests and a row to the converter table in the README.
-- **New discovery type:** add it to `entityTypes` and to the `switch` in `newEntityOfType`, with a test.
+- **New converter:** add it to `converters` in `internal/routing/converter.go`. Add tests and a row to the converter table in the README.
+- **New discovery type:** add it to `entityTypes` in `internal/routing/route.go` and to the `switch` in `newEntityOfType`, with a test.

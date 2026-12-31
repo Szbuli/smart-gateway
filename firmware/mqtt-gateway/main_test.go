@@ -9,7 +9,10 @@ import (
 
 func TestRun(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "mqtt.properties")
-	writeFile(t, file, "host=127.0.0.1\nport=1\nmqttBaseTopic=smarthome/rpi\ngatewayName=dev\n")
+	properties := []byte("host=127.0.0.1\nport=1\nmqttBaseTopic=smarthome/rpi\ngatewayName=dev\n")
+	if err := os.WriteFile(file, properties, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{
 		{"--unknown"},
 		{"--mqtt", "missing"},
