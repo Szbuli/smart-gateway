@@ -20,6 +20,7 @@ RAM, PORTS = 0x20000000, 0x50000000
 CYCLES_PER_MINUTE = 600
 HIGH, LOW = 950, 50
 COUNT_1, SET_1, SET_13 = 80, 200, 212
+CONFIG_1, CONFIG_TAMPER, CONFIG_HEARTBEAT = 30, 45, 49
 START = 0x0123456789ABCDEF
 
 
@@ -53,6 +54,7 @@ class Board:
         self.outgoing, self.message = b"", b""
         self.published = []
         self.config = None
+        self.restarted = False
 
     def counter_address(self, number):
         return build.read_define(f"ADDRESS_COUNTER_{number}")
@@ -125,6 +127,9 @@ class Board:
             if value == COUNT_1:
                 self.published.append(struct.unpack(">Q", self.message)[0])
             self.message = b""
+        elif port == 0x30:
+            self.restarted = True
+            uc.emu_stop()
 
 
 class CounterTest(unittest.TestCase):
@@ -158,6 +163,21 @@ class CounterTest(unittest.TestCase):
     def test_sets_only_the_requested_counter(self):
         board = Board(self.image, sets={300: (SET_13, 1300), 301: (SET_13 + 1, 1400)}).run(400)
         self.assertEqual([board.counter(number) for number in range(1, 16)], [START] + [0] * 11 + [1300, 1400, 0])
+
+    def test_does_not_restart_for_unchanged_settings(self):
+        topics = [*range(CONFIG_1, CONFIG_1 + 15), CONFIG_TAMPER, CONFIG_HEARTBEAT]
+        sets = {300 + i: (topic, 3 if topic == CONFIG_1 else 0) for i, topic in enumerate(topics)}
+        board = Board(self.image, pulses=(100, 400), sets=sets).run(CYCLES_PER_MINUTE + 50)
+        self.assertFalse(board.restarted)
+        self.assertEqual(board.published, [START + 2])
+
+    def test_saves_a_changed_setting_and_restarts(self):
+        for topic, name in ((CONFIG_1, "ALARM_1"), (CONFIG_1 + 14, "ALARM_15"), (CONFIG_TAMPER, "TAMPER"),
+                            (CONFIG_HEARTBEAT, "HEARTBEAT")):
+            with self.subTest(name):
+                board = Board(self.image, sets={300: (topic, 1)}).run(400)
+                self.assertTrue(board.restarted)
+                self.assertEqual(board.memory[build.read_define(f"ADDRESS_{name}")], 1)
 
     def test_reports_that_the_settings_cannot_be_read(self):
         board = Board(self.image, fails=lambda cycle, access: cycle == 0).run(10)

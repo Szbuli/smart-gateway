@@ -45,55 +45,29 @@ void checkAndDoFactoryResetIfNeeded() {
 	HAL_NVIC_SystemReset();
 }
 
-void configureTamper(uint8_t state) {
-	writeByteEEPROM(ADDRESS_TAMPER, state);
+static void saveSetting(uint16_t address, uint8_t value) {
+	uint8_t savedValue;
+	if (readByteEEPROM(address, &savedValue) == HAL_OK && savedValue == value) {
+		return;
+	}
+	writeByteEEPROM(address, value);
 
 	osDelay(100);
 	HAL_NVIC_SystemReset();
+}
+
+void configureTamper(uint8_t state) {
+	saveSetting(ADDRESS_TAMPER, state);
 }
 
 void configureHeartbeat(uint8_t state) {
-	writeByteEEPROM(ADDRESS_HEARTBEAT, state);
-
-	osDelay(100);
-	HAL_NVIC_SystemReset();
+	saveSetting(ADDRESS_HEARTBEAT, state);
 }
 
 void configureSensor(uint16_t typeId, uint8_t state) {
-	if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_1) {
-		writeByteEEPROM(ADDRESS_ALARM_1, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_2) {
-		writeByteEEPROM(ADDRESS_ALARM_2, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_3) {
-		writeByteEEPROM(ADDRESS_ALARM_3, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_4) {
-		writeByteEEPROM(ADDRESS_ALARM_4, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_5) {
-		writeByteEEPROM(ADDRESS_ALARM_5, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_6) {
-		writeByteEEPROM(ADDRESS_ALARM_6, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_7) {
-		writeByteEEPROM(ADDRESS_ALARM_7, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_8) {
-		writeByteEEPROM(ADDRESS_ALARM_8, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_9) {
-		writeByteEEPROM(ADDRESS_ALARM_9, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_10) {
-		writeByteEEPROM(ADDRESS_ALARM_10, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_11) {
-		writeByteEEPROM(ADDRESS_ALARM_11, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_12) {
-		writeByteEEPROM(ADDRESS_ALARM_12, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_13) {
-		writeByteEEPROM(ADDRESS_ALARM_13, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_14) {
-		writeByteEEPROM(ADDRESS_ALARM_14, state);
-	} else if (typeId == ALARM_CONTROLLER_CONFIGURE_SENSOR_15) {
-		writeByteEEPROM(ADDRESS_ALARM_15, state);
+	if (typeId >= ALARM_CONTROLLER_CONFIGURE_SENSOR_1 && typeId <= ALARM_CONTROLLER_CONFIGURE_SENSOR_15) {
+		saveSetting(ADDRESS_ALARM_1 + typeId - ALARM_CONTROLLER_CONFIGURE_SENSOR_1, state);
 	}
-
-	osDelay(100);
-	HAL_NVIC_SystemReset();
 }
 
 void configureCounterCurrentValue(uint16_t typeId, uint64_t counterValue) {

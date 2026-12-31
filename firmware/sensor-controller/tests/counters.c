@@ -25,6 +25,7 @@
 #define PORT_I2C_READ PORT(0x24)
 #define PORT_SENT_BYTE PORT(0x28)
 #define PORT_SENT_TOPIC PORT(0x2C)
+#define PORT_RESTART PORT(0x30)
 
 extern uint32_t _estack, _sidata, _sdata, _edata, _sbss, _ebss;
 void Reset_Handler(void);
@@ -86,6 +87,12 @@ void vTaskSuspend(TaskHandle_t task) {
 void home_error(uint16_t errorCode) {
 }
 
+void HAL_NVIC_SystemReset(void) {
+	PORT_RESTART = 1;
+	for (;;) {
+	}
+}
+
 void putCanMessageToQueue(uint32_t topic, uint8_t *data, uint8_t length, uint8_t RTR) {
 	for (uint8_t i = 0; i < length; i++) {
 		PORT_SENT_BYTE = data[i];
@@ -98,7 +105,13 @@ uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t ticks) {
 	rawAdcData[0] = 1000;
 	rawAdcData[1] = PORT_INPUT;
 	uint32_t topic = PORT_SET_TOPIC;
-	if (topic != 0) {
+	if (topic >= ALARM_CONTROLLER_CONFIGURE_SENSOR_1 && topic <= ALARM_CONTROLLER_CONFIGURE_SENSOR_15) {
+		configureSensor(topic, PORT_SET_VALUE);
+	} else if (topic == ALARM_CONTROLLER_CONFIGURE_TAMPER) {
+		configureTamper(PORT_SET_VALUE);
+	} else if (topic == ALARM_CONTROLLER_CONFIGURE_HEARTBEAT) {
+		configureHeartbeat(PORT_SET_VALUE);
+	} else if (topic != 0) {
 		configureCounterCurrentValue(topic, PORT_SET_VALUE);
 	}
 	return 1;
