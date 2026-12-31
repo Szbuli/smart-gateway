@@ -23,11 +23,10 @@ flowchart LR
 
 | Path | Contents |
 |---|---|
-| [firmware/f103_alarm_modul](firmware/f103_alarm_modul) | Current firmware, for the STM32F103 board |
+| [firmware/f103_alarm_modul](firmware/f103_alarm_modul) | Firmware, for the STM32F103 board |
 | [firmware/bootloader](firmware/bootloader) | Bootloader that selects the firmware to start |
 | [firmware/tools](firmware/tools) | Build script and CAN updater |
-| [firmware/f4_vet6_alarm_modul](firmware/f4_vet6_alarm_modul) | Firmware of the first, STM32F407 based version. Not updated since 2021, no counters. |
-| [board](board) | Autodesk EAGLE schematics and boards. `alarm_controller_f103` is the current one. |
+| [board](board) | Autodesk EAGLE schematic and board |
 
 ## Hardware
 
