@@ -3,7 +3,7 @@
  * 0x08001000  30 KB  slot A
  * 0x08008800  30 KB  slot B
  *
- * firmware/tools/build.py, slot.ld and bootloader.ld repeat these numbers.
+ * controller.py, slot.ld and bootloader.ld repeat these numbers.
  */
 
 #ifndef OTA_OTA_FLASH_H_

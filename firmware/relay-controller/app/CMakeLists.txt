@@ -38,6 +38,8 @@ add_executable(${CMAKE_PROJECT_NAME})
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 
+set(STM32_COMMON_DIR ${CMAKE_SOURCE_DIR}/../../stm32-common)
+
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Src/CAN/can_support.c
@@ -45,10 +47,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Src/config/home_config.c
     Src/eeprom/eeprom.c
     Src/log/home_log.c
-    Src/ota/ota.c
-    Src/ota/ota_flash.c
     Src/relay/relay.c
     Src/tamper/tamper.c
+    ${STM32_COMMON_DIR}/ota/ota.c
+    ${STM32_COMMON_DIR}/ota/ota_flash.c
 )
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -56,12 +58,12 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Inc/config
     Inc/eeprom
     Inc/log
-    Inc/ota
     Inc/relay
     Inc/tamper
+    ${STM32_COMMON_DIR}
 )
 
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINK_DEPENDS ${CMAKE_SOURCE_DIR}/slot.ld)
+set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINK_DEPENDS ${STM32_COMMON_DIR}/slot.ld)
 
 # Add linked libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}

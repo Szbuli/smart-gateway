@@ -2,13 +2,14 @@
 
 Raspberry Pi gateway that connects CAN and Zigbee devices to Home Assistant over MQTT, and the firmware of the CAN devices. See [README.md](README.md) for the architecture and deployment.
 
-Five subprojects contain code, and each has its own `AGENTS.md`. Read it before you change anything there:
+Six subprojects contain code, and each has its own `AGENTS.md`. Read it before you change anything there:
 
 - `firmware/mqtt-gateway`: Go
 - `firmware/resource-monitor`: Go
 - `firmware/gateway-updater`: Go
 - `firmware/sensor-controller`: C, for an STM32
 - `firmware/relay-controller`: C, for an STM32
+- `firmware/stm32-common`: C and Python, shared by the two controllers
 
 `firmware/can-ota` is a Python script that runs on the gateway by hand, without a Docker image or a `VERSION`. `tests/test_ota.py` of both controllers tests it.
 

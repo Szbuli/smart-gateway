@@ -29,9 +29,10 @@ flowchart LR
 | [firmware/can-ota](firmware/can-ota/README.md) | Script that updates the firmware of the CAN devices |
 | [firmware/sensor-controller](firmware/sensor-controller/README.md) | Firmware of the 15-input sensor board |
 | [firmware/relay-controller](firmware/relay-controller/README.md) | Firmware of the 5-channel relay board |
+| [firmware/stm32-common](firmware/stm32-common/README.md) | Bootloader, update code and build script of the two controllers |
 | [board](board) | Eagle design files of the [Raspberry Pi header board](board/gateway/README.md), the sensor controller and the relay controller |
 | [firmware/gateway-updater](firmware/gateway-updater/README.md) | Go service that updates a gateway every night from the compose file on `master` |
-| [docs](docs) | [Installation guide](docs/raspberry-pi-setup.md) and [CAN protocol](docs/can-protocol.md) |
+| [docs](docs) | [Installation guide](docs/raspberry-pi-setup.md), [CAN protocol](docs/can-protocol.md) and [firmware update over CAN](docs/can-ota.md) |
 
 ## Hardware
 

@@ -1,5 +1,5 @@
 /*
- * Runs the real switch.c and the generated interrupt handler for test_tamper.py. The switch
+ * Runs the real tamper code and the generated interrupt handler for tamper_tests.py. The switch
  * and the clock are simulated by the test, through a few made-up registers.
  */
 
@@ -7,7 +7,6 @@
 #include "gpio.h"
 #include "home_config.h"
 #include "stm32f1xx_it.h"
-#include "switch.h"
 
 #define PORT(offset) (*(volatile uint32_t*) (0x50000000U + (offset)))
 #define PORT_ENABLED PORT(0x00)
@@ -17,9 +16,13 @@
 #define PORT_WAIT PORT(0x10)
 #define PORT_SENT PORT(0x14)
 #define PORT_DELETED PORT(0x18)
+#define PORT_WAIT_LEFT PORT(0x1C)
 
 extern uint32_t _estack, _sbss, _ebss;
 void Reset_Handler(void);
+
+HAL_StatusTypeDef initTamper();
+void processTamperEvents();
 
 __attribute__((section(".isr_vector"), used))
 static const uintptr_t vectors[] = { (uintptr_t) &_estack, (uintptr_t) Reset_Handler };
@@ -47,7 +50,7 @@ void vTaskNotifyGiveFromISR(TaskHandle_t task, BaseType_t *woken) {
 
 static void handleEdges(void) {
 	while (PORT_EDGE) {
-		EXTI15_10_IRQHandler();
+		TAMPER_HANDLER();
 	}
 }
 
@@ -58,12 +61,15 @@ osStatus osDelay(uint32_t milliseconds) {
 }
 
 uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t ticks) {
-	if (!notified) {
+	// an edge ends the wait only if the interrupt handler notifies the task
+	while (!notified && ticks > 0) {
 		PORT_WAIT = ticks;
+		ticks = PORT_WAIT_LEFT;
 		handleEdges();
 	}
+	uint32_t result = notified;
 	notified = 0;
-	return 1;
+	return result;
 }
 
 void vTaskDelete(TaskHandle_t task) {
@@ -80,10 +86,10 @@ void Reset_Handler(void) {
 	for (uint32_t *target = &_sbss; target < &_ebss;) {
 		*target++ = 0;
 	}
-	EXTI15_10_IRQHandler();
+	TAMPER_HANDLER();
 	homeConfig.tamper = PORT_ENABLED;
 	homeConfig.deviceLoaded = 1;
-	EXTI15_10_IRQHandler();
+	TAMPER_HANDLER();
 	initTamper();
 	processTamperEvents();
 }

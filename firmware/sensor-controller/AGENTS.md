@@ -1,6 +1,6 @@
 # Sensor controller
 
-STM32F103R8T6 firmware (C, FreeRTOS, STM32 HAL) and EAGLE board of a 15-input sensor board. See [README.md](README.md) for the hardware, the MQTT topics and the usage, and [OTA.md](OTA.md) for the update over CAN. Shared conventions are in the [root AGENTS.md](../../AGENTS.md).
+STM32F103R8T6 firmware (C, FreeRTOS, STM32 HAL) and EAGLE board of a 15-input sensor board. See [README.md](README.md) for the hardware, the MQTT topics and the usage, and [can-ota.md](../../docs/can-ota.md) for the update over CAN. The bootloader, the update code, the build script and some of the tests are in [stm32-common](../stm32-common/AGENTS.md). Shared conventions are in the [root AGENTS.md](../../AGENTS.md).
 
 ## Commands
 
@@ -24,7 +24,7 @@ python tests/test_tamper.py
 - Own code: the subfolders of `Core/Src` and `Core/Inc`. Add new source files to `CMakeLists.txt`; `build.py` finds them by itself.
 - Generated code: the files directly in `Core/Src` and `Core/Inc`. Change them only between the `USER CODE` markers. Make every other change in the `.ioc` file as well, or the next generation reverts it.
 - `Drivers`, `Middlewares` and `cmake/stm32cubemx`: never edit.
-- `slot.ld` is the linker script in use. The generated `STM32F103xx_FLASH.ld` is not used: it would place the firmware over the bootloader.
+- `slot.ld` in `stm32-common` is the linker script in use. The generated `STM32F103xx_FLASH.ld` is not used: it would place the firmware over the bootloader.
 
 ## Keep in mind
 
@@ -32,8 +32,6 @@ python tests/test_tamper.py
 - CAN IDs, payload layouts and byte order are a contract with the gateway, described in [can-protocol.md](../../docs/can-protocol.md). `config.csv` of `mqtt-gateway` is the authoritative ID list. Ask before changing any of these. The IDs 300-302 of the update are only in `can-ids.h` and in `firmware/can-ota/can_ota.py`.
 - The MQTT topics and the constants in the code use the former name of the board, alarm controller. Do not rename the topics: Home Assistant identifies the entities by them.
 - The device type is 1. The relay controller is 2, and an update package is refused by the other type.
-- The bootloader cannot be updated over CAN. Changing it, the slot addresses or the trailer in `ota_flash.h` means opening every box. The addresses are repeated in `build.py`, `slot.ld` and `bootloader.ld`.
-- `bootloader`, `ota_flash.c` and `ota_flash.h` are the same as in `firmware/relay-controller`, and `ota.c` differs only in the names of the constants. Make a fix in both places.
 - The bootloader starts the watchdog, so a task that blocks `watchdogTask` for long restarts the board.
 - A new version must be able to read the settings and counters of the previous one in the FRAM, and the other way round, because an update can be rolled back. The addresses are in `home_config.h`.
 - An image can have at most 30,688 bytes. `build.py` prints how much is free.
