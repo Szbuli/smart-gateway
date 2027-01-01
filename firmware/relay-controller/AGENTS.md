@@ -1,6 +1,6 @@
 # Relay controller
 
-STM32F103C8T6 firmware (C, FreeRTOS, STM32 HAL) and EAGLE board of a CAN controlled relay board. See [README.md](README.md) for the hardware, the MQTT topics and the usage, and [OTA.md](OTA.md) for the update over CAN. Shared conventions are in the [root AGENTS.md](../../AGENTS.md).
+STM32F103C8T6 firmware (C, FreeRTOS, STM32 HAL) and EAGLE board of a CAN controlled relay board. See [README.md](README.md) for the hardware, the MQTT topics and the usage, and [can-ota.md](../../docs/can-ota.md) for the update over CAN. The bootloader, the update code, the build script and some of the tests are in [stm32-common](../stm32-common/AGENTS.md). Shared conventions are in the [root AGENTS.md](../../AGENTS.md).
 
 ## Commands
 
@@ -24,17 +24,14 @@ python tests/test_tamper.py
 - Own code: the subfolders of `Src` and `Inc`. Add new source files to `CMakeLists.txt`; `build.py` finds them by itself.
 - Generated code: the files directly in `Src` and `Inc`. Change them only between the `USER CODE` markers. Make every other change in the `.ioc` file as well, or the next generation reverts it.
 - `Drivers`, `Middlewares` and `cmake/stm32cubemx`: never edit.
-- `slot.ld` is the linker script in use. The generated `STM32F103xx_FLASH.ld` is not used: it would place the firmware over the bootloader.
+- `slot.ld` in `stm32-common` is the linker script in use. The generated `STM32F103xx_FLASH.ld` is not used: it would place the firmware over the bootloader.
 
 ## Keep in mind
 
 - The relays switch real loads. They must stay off from the reset until the first command, and must change only on a command. Every restart switches them off, so do not add restarts without a reason.
 - CAN IDs, payload layouts and byte order are a contract with the gateway, described in [can-protocol.md](../../docs/can-protocol.md). `config.csv` of `mqtt-gateway` is the authoritative ID list. Ask before changing any of these. The IDs 310-312 of the update are only in `can-ids.h` and in `firmware/can-ota/can_ota.py`.
 - The device type is 2. The sensor controller is 1, and an update package is refused by the other type.
-- The bootloader cannot be updated over CAN. Changing it, the slot addresses or the trailer in `ota_flash.h` means opening every box. The addresses are repeated in `build.py`, `slot.ld` and `bootloader.ld`.
-- `bootloader`, `ota_flash.c` and `ota_flash.h` are the same as in `firmware/sensor-controller`, and `ota.c` differs only in the names of the constants. Make a fix in both places.
 - The bootloader starts the watchdog, so a task that blocks `watchdogTask` for about 17 seconds restarts the board.
-- The bootloader sets the vector table. `SystemInit()` must not set `VTOR`; `test_ota.py` checks this.
 - A new version must be able to read the EEPROM settings of the previous one, and the other way round, because an update can be rolled back. The addresses are in `home_config.h`.
 - An image can have at most 30,688 bytes. `build.py` prints how much is free.
 - The free heap of FreeRTOS is small. When you add a task or enlarge a queue, check `configTOTAL_HEAP_SIZE`.

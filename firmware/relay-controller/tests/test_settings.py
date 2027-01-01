@@ -12,26 +12,19 @@ import unittest
 from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_ARM_REG_MSP, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M3
 
-FIRMWARE = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(FIRMWARE / "tools"))
-import build  # noqa: E402
+FOLDER = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(FOLDER / "tools"))
+from build import CONTROLLER  # noqa: E402
+from controller import SLOTS  # noqa: E402
 
 RAM, PORTS = 0x20000000, 0x50000000
 TAMPER, HEARTBEAT = 1, 2
 
 
 def build_image():
-    tools = build.find_toolchain(None)
-    includes = sorted({path.parent for folder in ("Inc", "Drivers", "Middlewares")
-                       for path in (build.APP / folder).rglob("*.h")} | {build.APP / "Inc"})
-    source = build.APP / "Src"
-    build.BUILD.mkdir(exist_ok=True)
-    objects = build.compile_all(tools / "arm-none-eabi-gcc", [
-        FIRMWARE / "tests/settings.c", source / "config/home_config.c", source / "eeprom/eeprom.c"],
-        includes, "-Os", build.BUILD / "test-settings")
-    return build.link(tools, objects, build.APP / "slot.ld", "test-settings",
-                      ["-nostartfiles", "--specs=nosys.specs", "--specs=nano.specs",
-                       f"-Wl,--defsym=__slot_origin__={build.SLOTS['a']:#x}"])
+    source = CONTROLLER.app / "Src"
+    return CONTROLLER.build_test("test-settings", [
+        FOLDER / "tests/settings.c", source / "config/home_config.c", source / "eeprom/eeprom.c"])[0]
 
 
 class Board:
@@ -39,16 +32,16 @@ class Board:
 
     def __init__(self, image, command=0, value=0, failures=()):
         self.command, self.value, self.failures = command, value, failures
-        self.memory = {build.read_define("ADDRESS_DEVICE_ID_PART_0"): 0x34,
-                       build.read_define("ADDRESS_DEVICE_ID_PART_1"): 0x12,
-                       build.read_define("ADDRESS_TAMPER"): 0, build.read_define("ADDRESS_HEARTBEAT"): 1}
+        self.memory = {CONTROLLER.read_define("ADDRESS_DEVICE_ID_PART_0"): 0x34,
+                       CONTROLLER.read_define("ADDRESS_DEVICE_ID_PART_1"): 0x12,
+                       CONTROLLER.read_define("ADDRESS_TAMPER"): 0, CONTROLLER.read_define("ADDRESS_HEARTBEAT"): 1}
         self.accesses = self.address = self.writes = 0
         self.restarted = self.done = False
 
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M3)
         uc.mem_map(0x08000000, 64 * 1024)
-        uc.mem_write(build.SLOTS["a"], image)
+        uc.mem_write(SLOTS["a"], image)
         uc.mem_map(RAM, 20 * 1024)
         uc.mem_map(PORTS, 0x1000)
         uc.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=PORTS, end=PORTS + 0xFFF)
@@ -117,7 +110,7 @@ class SettingsTest(unittest.TestCase):
             with self.subTest(command=command):
                 board = Board(self.image, command, value)
                 self.assertTrue(board.restarted)
-                self.assertEqual(board.memory[build.read_define(f"ADDRESS_{name}")], value)
+                self.assertEqual(board.memory[CONTROLLER.read_define(f"ADDRESS_{name}")], value)
 
 
 if __name__ == "__main__":

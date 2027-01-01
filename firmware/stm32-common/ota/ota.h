@@ -6,7 +6,7 @@
 void otaHandleMessage(uint16_t topicId, const uint8_t *data, uint8_t length);
 int otaTrialExpired(uint32_t uptimeMs);
 
-/* Implemented in can_support.c */
+/* Implemented in can_support.c of each controller */
 void otaSendReply(const uint8_t *data, uint8_t length);
 void otaRestart(void);
 

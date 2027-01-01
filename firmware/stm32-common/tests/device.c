@@ -1,5 +1,5 @@
 /*
- * A minimal firmware for test_ota.py. It contains the real ota.c and ota_flash.c, but
+ * A minimal firmware for ota_tests.py. It contains the real ota.c and ota_flash.c, but
  * talks to the emulator through a few made-up registers instead of the CAN peripheral.
  */
 

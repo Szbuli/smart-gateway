@@ -12,9 +12,10 @@ import unittest
 from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_ARM_REG_MSP, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M3
 
-FIRMWARE = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(FIRMWARE / "tools"))
-import build  # noqa: E402
+FOLDER = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(FOLDER / "tools"))
+from build import CONTROLLER  # noqa: E402
+from controller import SLOTS  # noqa: E402
 
 RAM, PORTS = 0x20000000, 0x50000000
 CYCLES_PER_MINUTE = 600
@@ -25,17 +26,10 @@ START = 0x0123456789ABCDEF
 
 
 def build_image():
-    tools = build.find_toolchain(None)
-    includes = sorted({path.parent for folder in ("Core", "Drivers", "Middlewares")
-                       for path in (build.APP / folder).rglob("*.h")} | {build.APP / "Core/Inc"})
-    source = build.APP / "Core/Src"
-    build.BUILD.mkdir(exist_ok=True)
-    objects = build.compile_all(tools / "arm-none-eabi-gcc", [
-        FIRMWARE / "tests/counters.c", source / "sensors/adc/home_adc.c", source / "config/home_config.c",
-        source / "eeprom/eeprom.c"], includes, "-Os", build.BUILD / "test-counters")
-    return build.link(tools, objects, build.APP / "slot.ld", "test-counters",
-                      ["-nostartfiles", "--specs=nosys.specs", "--specs=nano.specs",
-                       f"-Wl,--defsym=__slot_origin__={build.SLOTS['a']:#x}"])
+    source = CONTROLLER.app / "Core/Src"
+    return CONTROLLER.build_test("test-counters", [
+        FOLDER / "tests/counters.c", source / "sensors/adc/home_adc.c", source / "config/home_config.c",
+        source / "eeprom/eeprom.c"])[0]
 
 
 class Board:
@@ -44,8 +38,8 @@ class Board:
     def __init__(self, image, pulses=(), sets=None, fails=lambda cycle, access: False):
         self.image = image
         self.memory = bytearray(256)
-        self.memory[build.read_define("ADDRESS_DEVICE_ID_PART_0")] = 5
-        self.memory[build.read_define("ADDRESS_ALARM_1")] = 3
+        self.memory[CONTROLLER.read_define("ADDRESS_DEVICE_ID_PART_0")] = 5
+        self.memory[CONTROLLER.read_define("ADDRESS_ALARM_1")] = 3
         self.write_counter(1, START)
         self.inputs = {cycle + step for cycle in pulses for step in range(3)}
         self.sets = sets or {}
@@ -57,7 +51,7 @@ class Board:
         self.restarted = False
 
     def counter_address(self, number):
-        return build.read_define(f"ADDRESS_COUNTER_{number}")
+        return CONTROLLER.read_define(f"ADDRESS_COUNTER_{number}")
 
     def write_counter(self, number, value):
         address = self.counter_address(number)
@@ -72,7 +66,7 @@ class Board:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M3)
         uc.mem_map(0x08000000, 64 * 1024)
-        uc.mem_write(build.SLOTS["a"], self.image)
+        uc.mem_write(SLOTS["a"], self.image)
         uc.mem_map(RAM, 20 * 1024)
         uc.mem_map(PORTS, 0x1000)
         uc.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=PORTS, end=PORTS + 0xFFF)
@@ -177,7 +171,7 @@ class CounterTest(unittest.TestCase):
             with self.subTest(name):
                 board = Board(self.image, sets={300: (topic, 1)}).run(400)
                 self.assertTrue(board.restarted)
-                self.assertEqual(board.memory[build.read_define(f"ADDRESS_{name}")], 1)
+                self.assertEqual(board.memory[CONTROLLER.read_define(f"ADDRESS_{name}")], 1)
 
     def test_reports_that_the_settings_cannot_be_read(self):
         board = Board(self.image, fails=lambda cycle, access: cycle == 0).run(10)

@@ -16,14 +16,14 @@ flowchart LR
 - Home Assistant discovery
 - Tamper switch input
 - All settings are changed over MQTT and stored on the board
-- [Firmware update over CAN](OTA.md), with automatic return to the previous version
+- [Firmware update over CAN](../../docs/can-ota.md), with automatic return to the previous version
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | [app](app) | Firmware |
-| [bootloader](bootloader) | Bootloader that selects the firmware to start |
+| [bootloader](../stm32-common/bootloader) | Bootloader that selects the firmware to start |
 | [tools](tools) | Build script |
 | [tests](tests) | Tests that run the firmware in an emulator |
 | [board/relay-controller](../../board/relay-controller) | Autodesk EAGLE schematic and board |
@@ -106,7 +106,7 @@ Hold the `factory reset` button (S2), restart the board with `reset` (S1), and k
    ```
 
    `STM32_Programmer_CLI` is part of STM32CubeProgrammer. The extension also installs it, in `%LOCALAPPDATA%\stm32cube\bundles\programmer\<version>\bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
-5. Install later versions [over CAN](OTA.md).
+5. Install later versions [over CAN](../../docs/can-ota.md).
 
 Flashing does not erase the settings, because they are in the EEPROM.
 
@@ -118,7 +118,7 @@ Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](app/
 
 The pin and peripheral settings are in `bluepill-can-relay-controller.ioc`, which [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) opens. Only changes to these need CubeMX. Put your own code between the `USER CODE` markers in generated files, or the next code generation deletes it.
 
-CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated sources. Add your own source files to `CMakeLists.txt` in the project folder. The firmware is linked with `slot.ld`, not with the generated `STM32F103xx_FLASH.ld`.
+CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated sources. Add your own source files to `CMakeLists.txt` in the project folder. The firmware is linked with [slot.ld](../stm32-common/slot.ld), not with the generated `STM32F103xx_FLASH.ld`.
 
 ### Source code
 
@@ -131,7 +131,7 @@ CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated 
 | `config/home_config.c` | settings, factory reset |
 | `config/ha_auto_discovery.c` | Home Assistant discovery messages |
 | `eeprom/eeprom.c` | EEPROM access |
-| `ota/ota.c`, `ota/ota_flash.c` | firmware update |
+| [stm32-common](../stm32-common/README.md) | firmware update and bootloader |
 
 ## License
 

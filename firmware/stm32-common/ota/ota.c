@@ -1,9 +1,8 @@
-/* The protocol is described in firmware/OTA.md */
+/* The protocol is described in docs/can-ota.md */
 
 #include "ota/ota.h"
 #include "ota/ota_flash.h"
-#include "can-ids.h"
-#include "home_config.h"
+#include "ota_config.h"
 #include <string.h>
 
 #define COMMAND_INFO 1
@@ -71,7 +70,7 @@ static void startBlock(void) {
 }
 
 static void sendInfo(void) {
-	uint8_t data[] = { COMMAND_INFO, STATUS_OK, DEVICE_TYPE_ID_RELAY_CONTROLLER, runningSlot() == OTA_SLOT_A ? 0 : 1,
+	uint8_t data[] = { COMMAND_INFO, STATUS_OK, OTA_DEVICE_TYPE, runningSlot() == OTA_SLOT_A ? 0 : 1,
 			onTrial() ? 1 : 0, VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH };
 	otaSendReply(data, sizeof(data));
 }
@@ -79,7 +78,7 @@ static void sendInfo(void) {
 static uint8_t begin(const uint8_t *data, uint8_t length) {
 	receiving = 0;
 
-	if (length != 8 || data[1] != DEVICE_TYPE_ID_RELAY_CONTROLLER) {
+	if (length != 8 || data[1] != OTA_DEVICE_TYPE) {
 		return STATUS_WRONG_DEVICE_TYPE;
 	}
 	if (onTrial()) {
@@ -177,7 +176,7 @@ static uint8_t confirm(void) {
 }
 
 void otaHandleMessage(uint16_t topicId, const uint8_t *data, uint8_t length) {
-	if (topicId == RELAY_CONTROLLER_OTA_DATA) {
+	if (topicId == OTA_DATA_TOPIC) {
 		receiveData(data, length);
 		return;
 	}
