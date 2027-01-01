@@ -40,7 +40,7 @@ func brokerConfig(settings config.Settings, onError ErrorHandler, session broker
 		WillMessage:                   &paho.WillMessage{Topic: session.statusTopic, Payload: []byte(Offline), Retain: true},
 		ConnectPacketBuilder: func(connect *paho.Connect, _ *url.URL) (*paho.Connect, error) {
 			maximum := uint16(receiveMaximum)
-			connect.Properties = &paho.ConnectProperties{ReceiveMaximum: &maximum}
+			connect.Properties = &paho.ConnectProperties{ReceiveMaximum: &maximum, RequestProblemInfo: true}
 			return connect, nil
 		},
 		DisconnectPacketBuilder: func() *paho.Disconnect {
