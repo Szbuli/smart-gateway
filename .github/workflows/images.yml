@@ -87,12 +87,15 @@ jobs:
       - name: Create a virtual CAN interface
         if: matrix.service == 'mqtt-gateway'
         run: |
-          if sudo apt-get update && sudo apt-get install -y can-utils "linux-modules-extra-$(uname -r)" &&
-            sudo modprobe vcan && sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up; then
-            echo "TEST_CAN_INTERFACE=vcan0" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No virtual CAN interface, the CAN socket is not tested"
+          sudo apt-get update
+          sudo apt-get install -y can-utils
+          if ! sudo modprobe vcan; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vcan
           fi
+          sudo ip link add vcan0 type vcan
+          sudo ip link set vcan0 up
+          echo "TEST_CAN_INTERFACE=vcan0" >> "$GITHUB_ENV"
 
       - name: Test the Go service
         working-directory: firmware/${{ matrix.service }}
