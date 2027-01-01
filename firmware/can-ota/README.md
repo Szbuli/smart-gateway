@@ -4,23 +4,23 @@ Updates the firmware of a CAN device from the gateway, without opening its box. 
 
 | Device | Status |
 |---|---|
-| [alarm-controller](https://github.com/Szbuli/alarm-controller/blob/master/firmware/OTA.md) | supported from firmware 1.1.0 |
+| [sensor-controller](https://github.com/Szbuli/sensor-controller/blob/master/firmware/OTA.md) | supported from firmware 1.1.0 |
 | relay-controller | the topic IDs are reserved, but its firmware cannot be updated over CAN yet |
 
 ## Install an update
 
-1. Build the package in the repository of the device. For the alarm controller it is `alarm-controller-<version>.ota`.
+1. Build the package in the repository of the device. For the sensor controller it is `sensor-controller-<version>.ota`.
 2. Copy the package to the gateway.
 3. Run this on the gateway, with the device ID of the board:
 
    ```sh
    cd ~/smart-gateway-repo && git pull
-   python3 firmware/can-ota/can_ota.py update 5 ~/alarm-controller-1.1.3.ota
+   python3 firmware/can-ota/can_ota.py update 5 ~/sensor-controller-1.1.4.ota
    ```
 
 The updater watches the new firmware for 20 seconds and then confirms it. Do not interrupt it: without the confirmation the device returns to the previous version. An interrupted update can be started again.
 
-`python3 can_ota.py info alarm-controller 5` shows the version that a device is running.
+`python3 can_ota.py info sensor-controller 5` shows the version that a device is running.
 
 A package can be installed only on the type of device that it was built for. The updater and the device both check this before they erase anything.
 
@@ -32,7 +32,7 @@ Anyone with access to the CAN bus can install a firmware, because the packages a
 
 The [frames](../../docs/can-protocol.md#frames) are the usual ones. The topic IDs are not in `config.csv`, because `mqtt-gateway` does not handle them. Devices of different types can have the same device ID, so each type has its own three topic IDs:
 
-| Alarm controller | Relay controller | Direction | Contents |
+| Sensor controller | Relay controller | Direction | Contents |
 |---|---|---|---|
 | 300 | 310 | to the device | byte 0: command, then its parameters |
 | 301 | 311 | to the device | byte 0: frame number within the block, bytes 1-7: data |
@@ -57,4 +57,4 @@ To support another type of device, add it to `FIRST_TOPIC_ID` and `DEVICE_TYPES`
 
 ## Tests
 
-The alarm-controller repository [tests this script](https://github.com/Szbuli/alarm-controller/blob/master/firmware/OTA.md#tests) with the real bootloader and firmware code in an emulated microcontroller. Run them after a change here.
+The sensor-controller repository [tests this script](https://github.com/Szbuli/sensor-controller/blob/master/firmware/OTA.md#tests) with the real bootloader and firmware code in an emulated microcontroller. Run them after a change here.

@@ -13,18 +13,18 @@ The bus runs at 500 kbit/s. Every message is a data frame with a 29-bit extended
 | 28-16 (13 bits) | topic ID | the `can-id` column of `config.csv` |
 | 15-0 (16 bits) | device ID | the sender or addressee; 0 in messages from the gateway on a topic without `${deviceId}` |
 
-`candump` shows the ID in hexadecimal. For example, `000F0005` is topic ID 15, the state of sensor 1, of the alarm controller with device ID 5.
+`candump` shows the ID in hexadecimal. For example, `000F0005` is topic ID 15, the state of sensor 1, of the sensor controller with device ID 5.
 
 ## Topic ID ranges
 
 | IDs | Use |
 |---|---|
-| 14-53 | alarm controller: states, settings, heartbeat and discovery |
-| 70 | alarm controller: discovery of counter sensors |
-| 80-94 | alarm controller: counter values |
+| 14-53 | sensor controller: states, settings, heartbeat and discovery |
+| 70 | sensor controller: discovery of counter sensors |
+| 80-94 | sensor controller: counter values |
 | 100-123 | relay controller |
-| 200-214 | alarm controller: setting the counters |
-| 300-302 | alarm controller: [firmware update](../firmware/can-ota/README.md#protocol), not in `config.csv` |
+| 200-214 | sensor controller: setting the counters |
+| 300-302 | sensor controller: [firmware update](../firmware/can-ota/README.md#protocol), not in `config.csv` |
 | 310-312 | relay controller: reserved for the firmware update |
 
 ## Payloads

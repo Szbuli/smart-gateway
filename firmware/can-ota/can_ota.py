@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Updates the firmware of a device over CAN. Runs on the gateway, needs only Python 3.7 or newer.
 
-  can_ota.py info alarm-controller 5               show the firmware version of alarm controller 5
-  can_ota.py update 5 alarm-controller-1.1.0.ota   install a package on alarm controller 5
+  can_ota.py info sensor-controller 5               show the firmware version of sensor controller 5
+  can_ota.py update 5 sensor-controller-1.1.4.ota   install a package on sensor controller 5
 """
 
 import argparse
@@ -17,7 +17,7 @@ import zlib
 
 # Devices of different types can have the same device ID, so each type has its own topic IDs
 FIRST_TOPIC_ID = {1: 300, 2: 310}
-DEVICE_TYPES = {"alarm-controller": 1, "relay-controller": 2}
+DEVICE_TYPES = {"sensor-controller": 1, "relay-controller": 2}
 COMMAND_TOPIC, DATA_TOPIC, REPLY_TOPIC = 0, 1, 2
 INFO, BEGIN, RESYNC, END, RESTART, CONFIRM = 1, 2, 3, 4, 5, 6
 BLOCK = 16

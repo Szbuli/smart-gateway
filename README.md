@@ -1,6 +1,6 @@
 # Smart gateway
 
-A Raspberry Pi based smart home gateway. It connects custom CAN bus devices (alarm and relay controllers) and Zigbee devices to an MQTT broker, and registers them in Home Assistant through MQTT discovery.
+A Raspberry Pi based smart home gateway. It connects custom CAN bus devices (sensor and relay controllers) and Zigbee devices to an MQTT broker, and registers them in Home Assistant through MQTT discovery.
 
 ```mermaid
 flowchart LR
