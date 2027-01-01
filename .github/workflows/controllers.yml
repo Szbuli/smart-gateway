@@ -1,0 +1,89 @@
+name: Controllers
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/controllers.yml
+      - firmware/can-ota/**
+      - firmware/relay-controller/**
+      - firmware/sensor-controller/**
+      - firmware/stm32-common/**
+      - "!**/*.md"
+  push:
+    branches:
+      - master
+    paths:
+      - .github/workflows/controllers.yml
+      - firmware/can-ota/**
+      - firmware/relay-controller/**
+      - firmware/sensor-controller/**
+      - firmware/stm32-common/**
+      - "!**/*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controllers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The version in .settings/bundles.store.json of the controllers. SHA-256 of the package for x86_64-linux.
+  GCC_VERSION: 15.3.1+st.1
+  GCC_SHA256: 0d0ed157424b387f6d1d6e108cd42c71bfa6665d01b761a1e1cce62ecd21cb8e
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        controller: [sensor-controller, relay-controller]
+    defaults:
+      run:
+        working-directory: firmware/${{ matrix.controller }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set the folder of the compiler
+        run: |
+          echo "CUBE_BUNDLE_PATH=$HOME/bundles" >> "$GITHUB_ENV"
+          echo "GCC=$HOME/bundles/gnu-tools-for-stm32/$GCC_VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v6
+        id: gcc
+        with:
+          path: ${{ env.GCC }}
+          key: gcc-${{ env.GCC_SHA256 }}
+
+      - name: Download the compiler
+        if: steps.gcc.outputs.cache-hit != 'true'
+        run: |
+          package="$RUNNER_TEMP/gcc.zip"
+          curl -fsSL --retry 3 -o "$package" "https://developer.st.com/bundles/g/gnu-tools-for-stm32-${GCC_VERSION/+/%2B}-x86_64-linux.bundle"
+          echo "$GCC_SHA256  $package" | sha256sum --check
+          mkdir -p "$GCC"
+          unzip -q "$package" -d "$GCC" -x "share/doc/*"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Build the release files
+        run: python tools/build.py
+
+      - name: Test the firmware in an emulator
+        run: |
+          pip install unicorn==2.1.4
+          for test in tests/test_*.py; do
+            echo "$test"
+            python "$test"
+          done
+
+      - name: Build the CMake project
+        working-directory: firmware/${{ matrix.controller }}/app
+        run: |
+          export PATH="$GCC/bin:$PATH"
+          cmake --preset Release
+          cmake --build --preset Release
