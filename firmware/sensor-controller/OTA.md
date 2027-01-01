@@ -4,11 +4,11 @@ A board can be updated from the gateway, without opening its box. The sensors ar
 
 ## Install an update
 
-The board needs a firmware that was flashed once with an ST-LINK from the `.hex` file, see [Build and flash](../README.md#build-and-flash).
+The board needs a firmware that was flashed once with an ST-LINK from the `.hex` file, see [Build and flash](README.md#build-and-flash).
 
-1. Raise the version in `home_config.h` and run `python firmware/tools/build.py`.
-2. Copy `firmware/build/sensor-controller-<version>.ota` to the gateway.
-3. Install it on the gateway with [can-ota](https://github.com/Szbuli/smart-gateway/blob/master/firmware/can-ota/README.md), which is part of the smart-gateway repository.
+1. Raise the version in `home_config.h` and run `python firmware/sensor-controller/tools/build.py`.
+2. Copy `firmware/sensor-controller/build/sensor-controller-<version>.ota` to the gateway.
+3. Install it on the gateway with [can-ota](../can-ota/README.md).
 
 ## How it works
 
@@ -30,19 +30,19 @@ After the confirmation there is no automatic return. The settings and counters i
 
 ## Protocol
 
-The board uses the topic IDs 300-302. The commands and the package are described in [can-ota](https://github.com/Szbuli/smart-gateway/blob/master/firmware/can-ota/README.md#protocol), because they are the same for every type of device.
+The board uses the topic IDs 300-302. The commands and the package are described in [can-ota](../can-ota/README.md#protocol), because they are the same for every type of device.
 
 ## Tests
 
 The tests run the real bootloader and update code in an emulated microcontroller. They cover lost frames, faulty firmware and power cuts. `test_can_send.py` covers the messages of the firmware during a CAN outage, and `test_counters.py` the counters and settings when the FRAM has errors. `test_tamper.py` covers the tamper switch.
 
-`test_ota.py` uses `can_ota.py` from a clone of smart-gateway next to this repository. If yours is elsewhere, set its path in the environment variable `SMART_GATEWAY`.
+`test_ota.py` also tests [can_ota.py](../can-ota/can_ota.py), the script that runs on the gateway.
 
 ```sh
 pip install unicorn
-python firmware/tools/build.py
-python firmware/tests/test_ota.py
-python firmware/tests/test_can_send.py
-python firmware/tests/test_counters.py
-python firmware/tests/test_tamper.py
+python firmware/sensor-controller/tools/build.py
+python firmware/sensor-controller/tests/test_ota.py
+python firmware/sensor-controller/tests/test_can_send.py
+python firmware/sensor-controller/tests/test_counters.py
+python firmware/sensor-controller/tests/test_tamper.py
 ```

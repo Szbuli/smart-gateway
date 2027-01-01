@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Builds the release files of the relay controller into firmware/build.
+"""Builds the release files of the relay controller into firmware/relay-controller/build.
 
 relay-controller-<version>.hex  bootloader and firmware, for the first flashing with an ST-LINK
-relay-controller-<version>.ota  update package for can-ota in the smart-gateway repository
+relay-controller-<version>.ota  update package for firmware/can-ota
 """
 
 import argparse
@@ -19,7 +19,7 @@ import zipfile
 import zlib
 
 FIRMWARE = pathlib.Path(__file__).resolve().parent.parent
-APP = FIRMWARE / "bluepill-can-relay-controller"
+APP = FIRMWARE / "app"
 BUILD = FIRMWARE / "build"
 
 # Repeats Inc/ota/ota_flash.h

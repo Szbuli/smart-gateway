@@ -1,6 +1,6 @@
 # Sensor controller
 
-A 15-input sensor board for a smart home. It reads wired alarm sensors and pulse counters, and reports them over CAN bus. The [smart gateway](https://github.com/Szbuli/smart-gateway) forwards the messages to MQTT and registers the inputs in Home Assistant.
+A 15-input sensor board for a smart home. It reads wired alarm sensors and pulse counters, and reports them over CAN bus. The [smart gateway](../../README.md) forwards the messages to MQTT and registers the inputs in Home Assistant.
 
 ```mermaid
 flowchart LR
@@ -17,16 +17,17 @@ flowchart LR
 - Counter values are saved every minute, so a restart or power cut loses at most the last minute of pulses
 - Home Assistant discovery
 - All settings are changed over MQTT and stored on the board
-- [Firmware update over CAN](firmware/OTA.md), with automatic return to the previous version
+- [Firmware update over CAN](OTA.md), with automatic return to the previous version
 
-## Repository layout
+## Layout
 
 | Path | Contents |
 |---|---|
-| [firmware/f103_alarm_modul](firmware/f103_alarm_modul) | Firmware, for the STM32F103 board |
-| [firmware/bootloader](firmware/bootloader) | Bootloader that selects the firmware to start |
-| [firmware/tools](firmware/tools) | Build script |
-| [board](board) | Autodesk EAGLE schematic and board |
+| [app](app) | Firmware, for the STM32F103 board |
+| [bootloader](bootloader) | Bootloader that selects the firmware to start |
+| [tools](tools) | Build script |
+| [tests](tests) | Tests that run the firmware in an emulator |
+| [board/sensor-controller](../../board/sensor-controller) | Autodesk EAGLE schematic and board |
 
 ## Hardware
 
@@ -93,7 +94,7 @@ All topics start with `smarthome/alarm_controller/<device ID>/`. They keep the f
 | `heartbeat/config` | to the board | `ON` or `OFF`: blinking of the status LED, default `ON`. The heartbeat message is always sent. |
 | `factory_reset` | to the board | any number from 0 to 255 |
 
-The CAN frame format is described in the [CAN protocol](https://github.com/Szbuli/smart-gateway/blob/master/docs/can-protocol.md) of the gateway. The IDs are defined twice and must match: in [can-ids.h](firmware/f103_alarm_modul/Core/Inc/CAN/can-ids.h) here and in [config.csv](https://github.com/Szbuli/smart-gateway/blob/master/firmware/mqtt-gateway/config.csv) in the gateway.
+The CAN frame format is described in the [CAN protocol](../../docs/can-protocol.md). The IDs are defined twice and must match: in [can-ids.h](app/Core/Inc/CAN/can-ids.h) and in [config.csv](../mqtt-gateway/config.csv) of the gateway.
 
 ## Factory reset
 
@@ -102,29 +103,29 @@ Hold the reset-to-defaults button (S2, connected to PB8), restart the board with
 ## Build and flash
 
 1. Install [VS Code](https://code.visualstudio.com) and its [STM32 extension](https://marketplace.visualstudio.com/items?itemName=stmicroelectronics.stm32-vscode-extension).
-2. Open the root folder of the repository. Let the extension set up the project and download the compiler. The versions are pinned in `firmware/f103_alarm_modul/.settings/bundles.store.json`.
+2. Open the root folder of the repository. Choose `firmware/sensor-controller/app` with the command **CMake: Select Active Folder**, and let the extension set up the project and download the compiler. The versions are pinned in `app/.settings/bundles.store.json`.
 3. Build the release files. This needs Python 3.9 or newer, and uses the compiler of the extension:
 
    ```sh
-   python firmware/tools/build.py
+   python firmware/sensor-controller/tools/build.py
    ```
 
 4. Flash a board for the first time: connect an ST-LINK to the `PROGRAMMER` header (SWCLK, GND, SWDIO), power the board, and run this command. It erases the whole chip, writes the bootloader and the firmware, verifies them and restarts the board.
 
    ```sh
-   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/sensor-controller-<version>.hex -v -rst
+   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/sensor-controller/build/sensor-controller-<version>.hex -v -rst
    ```
 
    `STM32_Programmer_CLI` is part of STM32CubeProgrammer. The extension also installs it, in `%LOCALAPPDATA%\stm32cube\bundles\programmer\<version>\bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
-5. Install later versions [over CAN](firmware/OTA.md).
+5. Install later versions [over CAN](OTA.md).
 
 Flashing does not erase the settings and the counters, because they are in the FRAM.
 
-**Debug with ST-LINK** in VS Code builds and writes only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
+**Debug the sensor controller** in VS Code builds and writes only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
 
 The firmware can be at most 30,688 bytes. It fits only with size optimization (`-Os`), which is set in both presets of `CMakePresets.json`.
 
-Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](firmware/f103_alarm_modul/Core/Inc/config/home_config.h) before a release. Home Assistant shows this version. Keep `VERSION_MAJOR` above 0, because the gateway treats 0 as a request to remove the entity.
+Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](app/Core/Inc/config/home_config.h) before a release. Home Assistant shows this version. Keep `VERSION_MAJOR` above 0, because the gateway treats 0 as a request to remove the entity.
 
 The pin and peripheral settings are in `f103_alarm_modul.ioc`, which [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) opens. Only changes to these need CubeMX. Put your own code between the `USER CODE` markers in generated files, or the next code generation deletes it.
 
@@ -145,4 +146,4 @@ CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](../../LICENSE)

@@ -1,6 +1,6 @@
 # Smart gateway
 
-A Raspberry Pi based smart home gateway. It connects custom CAN bus devices (sensor and relay controllers) and Zigbee devices to an MQTT broker, and registers them in Home Assistant through MQTT discovery.
+A Raspberry Pi based smart home gateway. It connects custom CAN bus devices ([sensor](firmware/sensor-controller/README.md) and [relay](firmware/relay-controller/README.md) controllers) and Zigbee devices to an MQTT broker, and registers them in Home Assistant through MQTT discovery.
 
 ```mermaid
 flowchart LR
@@ -27,13 +27,15 @@ flowchart LR
 | [firmware/zigbee2mqtt](firmware/zigbee2mqtt) | Example configuration for the stock [Zigbee2MQTT](https://www.zigbee2mqtt.io/) image |
 | [firmware/docker-compose.yaml](firmware/docker-compose.yaml) | Runs the services on the Pi |
 | [firmware/can-ota](firmware/can-ota/README.md) | Script that updates the firmware of the CAN devices |
-| [board](board/README.md) | Eagle design files of the Raspberry Pi header board |
+| [firmware/sensor-controller](firmware/sensor-controller/README.md) | Firmware of the 15-input sensor board |
+| [firmware/relay-controller](firmware/relay-controller/README.md) | Firmware of the 5-channel relay board |
+| [board](board) | Eagle design files of the [Raspberry Pi header board](board/gateway/README.md), the sensor controller and the relay controller |
 | [firmware/gateway-updater](firmware/gateway-updater/README.md) | Go service that updates a gateway every night from the compose file on `master` |
 | [docs](docs) | [Installation guide](docs/raspberry-pi-setup.md) and [CAN protocol](docs/can-protocol.md) |
 
 ## Hardware
 
-The [header board](board/README.md) powers the Pi from 12 V and connects it to the CAN bus. It also carries a power monitor and a temperature and humidity sensor.
+The [header board](board/gateway/README.md) powers the Pi from 12 V and connects it to the CAN bus. It also carries a power monitor and a temperature and humidity sensor.
 
 Zigbee needs a separate USB adapter. The example configuration is for a CC2652R and expects it at `/dev/ttyUSB0`.
 

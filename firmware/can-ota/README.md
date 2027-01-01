@@ -4,12 +4,12 @@ Updates the firmware of a CAN device from the gateway, without opening its box. 
 
 | Device | Status |
 |---|---|
-| [sensor-controller](https://github.com/Szbuli/sensor-controller/blob/master/firmware/OTA.md) | supported from firmware 1.1.0 |
-| relay-controller | the topic IDs are reserved, but its firmware cannot be updated over CAN yet |
+| [sensor-controller](../sensor-controller/OTA.md) | supported from firmware 1.1.0 |
+| [relay-controller](../relay-controller/OTA.md) | supported from firmware 1.1.0 |
 
 ## Install an update
 
-1. Build the package in the repository of the device. For the sensor controller it is `sensor-controller-<version>.ota`.
+1. Build the package with `tools/build.py` of the device. For the sensor controller it is `firmware/sensor-controller/build/sensor-controller-<version>.ota`.
 2. Copy the package to the gateway.
 3. Run this on the gateway, with the device ID of the board:
 
@@ -57,4 +57,4 @@ To support another type of device, add it to `FIRST_TOPIC_ID` and `DEVICE_TYPES`
 
 ## Tests
 
-The sensor-controller repository [tests this script](https://github.com/Szbuli/sensor-controller/blob/master/firmware/OTA.md#tests) with the real bootloader and firmware code in an emulated microcontroller. Run them after a change here.
+`test_ota.py` of the [sensor controller](../sensor-controller/OTA.md#tests) and of the [relay controller](../relay-controller/OTA.md#tests) tests this script with the real bootloader and firmware code in an emulated microcontroller. Run both after a change here.

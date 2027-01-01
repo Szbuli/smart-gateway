@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Builds the release files of the sensor controller into firmware/build.
+"""Builds the release files of the sensor controller into firmware/sensor-controller/build.
 
 sensor-controller-<version>.hex  bootloader and firmware, for the first flashing with an ST-LINK
-sensor-controller-<version>.ota  update package for can-ota in the smart-gateway repository
+sensor-controller-<version>.ota  update package for firmware/can-ota
 """
 
 import argparse
@@ -19,7 +19,7 @@ import zipfile
 import zlib
 
 FIRMWARE = pathlib.Path(__file__).resolve().parent.parent
-APP = FIRMWARE / "f103_alarm_modul"
+APP = FIRMWARE / "app"
 BUILD = FIRMWARE / "build"
 
 # Repeats Core/Inc/ota/ota_flash.h

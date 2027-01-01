@@ -1,6 +1,6 @@
 # Relay controller
 
-A 5-channel relay board for a smart home, controlled over CAN bus. The [smart gateway](https://github.com/Szbuli/smart-gateway) forwards the commands from MQTT and registers the relays as switches in Home Assistant.
+A 5-channel relay board for a smart home, controlled over CAN bus. The [smart gateway](../../README.md) forwards the commands from MQTT and registers the relays as switches in Home Assistant.
 
 ```mermaid
 flowchart LR
@@ -16,17 +16,17 @@ flowchart LR
 - Home Assistant discovery
 - Tamper switch input
 - All settings are changed over MQTT and stored on the board
-- [Firmware update over CAN](firmware/OTA.md), with automatic return to the previous version
+- [Firmware update over CAN](OTA.md), with automatic return to the previous version
 
-## Repository layout
+## Layout
 
 | Path | Contents |
 |---|---|
-| [firmware/bluepill-can-relay-controller](firmware/bluepill-can-relay-controller) | Firmware |
-| [firmware/bootloader](firmware/bootloader) | Bootloader that selects the firmware to start |
-| [firmware/tools](firmware/tools) | Build script |
-| [firmware/tests](firmware/tests) | Tests that run the firmware in an emulator |
-| [board](board) | Autodesk EAGLE schematic and board |
+| [app](app) | Firmware |
+| [bootloader](bootloader) | Bootloader that selects the firmware to start |
+| [tools](tools) | Build script |
+| [tests](tests) | Tests that run the firmware in an emulator |
+| [board/relay-controller](../../board/relay-controller) | Autodesk EAGLE schematic and board |
 
 ## Hardware
 
@@ -83,7 +83,7 @@ All topics start with `smarthome/relay_controller/<device ID>/`.
 | `heartbeat/config` | to the board | `ON` or `OFF`: blinking of the status LED, default `ON`. The heartbeat message is always sent. |
 | `factory_reset` | to the board | any number from 0 to 255 |
 
-The CAN frame format is described in the [CAN protocol](https://github.com/Szbuli/smart-gateway/blob/master/docs/can-protocol.md) of the gateway. The IDs are defined twice and must match: in [can-ids.h](firmware/bluepill-can-relay-controller/Inc/CAN/can-ids.h) here and in [config.csv](https://github.com/Szbuli/smart-gateway/blob/master/firmware/mqtt-gateway/config.csv) in the gateway.
+The CAN frame format is described in the [CAN protocol](../../docs/can-protocol.md). The IDs are defined twice and must match: in [can-ids.h](app/Inc/CAN/can-ids.h) and in [config.csv](../mqtt-gateway/config.csv) of the gateway.
 
 ## Factory reset
 
@@ -92,29 +92,29 @@ Hold the `factory reset` button (S2), restart the board with `reset` (S1), and k
 ## Build and flash
 
 1. Install [VS Code](https://code.visualstudio.com) and its [STM32 extension](https://marketplace.visualstudio.com/items?itemName=stmicroelectronics.stm32-vscode-extension).
-2. Open the root folder of the repository. Let the extension set up the project and download the compiler. The versions are pinned in `firmware/bluepill-can-relay-controller/.settings/bundles.store.json`.
+2. Open the root folder of the repository. Choose `firmware/relay-controller/app` with the command **CMake: Select Active Folder**, and let the extension set up the project and download the compiler. The versions are pinned in `app/.settings/bundles.store.json`.
 3. Build the release files. This needs Python 3.9 or newer, and uses the compiler of the extension:
 
    ```sh
-   python firmware/tools/build.py
+   python firmware/relay-controller/tools/build.py
    ```
 
 4. Flash a board for the first time: connect an ST-LINK to the `PROGRAMMER` header (SWCLK, GND, SWDIO), power the board, and run this command. It erases the whole chip, writes the bootloader and the firmware, verifies them and restarts the board.
 
    ```sh
-   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/relay-controller-<version>.hex -v -rst
+   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/relay-controller/build/relay-controller-<version>.hex -v -rst
    ```
 
    `STM32_Programmer_CLI` is part of STM32CubeProgrammer. The extension also installs it, in `%LOCALAPPDATA%\stm32cube\bundles\programmer\<version>\bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
-5. Install later versions [over CAN](firmware/OTA.md).
+5. Install later versions [over CAN](OTA.md).
 
 Flashing does not erase the settings, because they are in the EEPROM.
 
-**Debug with ST-LINK** in VS Code builds and writes only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
+**Debug the relay controller** in VS Code builds and writes only the firmware, so the board needs the bootloader from step 4. If the board was updated over CAN since then, repeat step 4 first. Otherwise the bootloader may start the updated firmware instead of yours.
 
 The firmware can be at most 30,688 bytes. Both presets of `CMakePresets.json` use size optimization (`-Os`).
 
-Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](firmware/bluepill-can-relay-controller/Inc/config/home_config.h) before a release. Home Assistant shows this version. Keep `VERSION_MAJOR` above 0, because the gateway treats 0 as a request to remove the entity.
+Set `VERSION_MAJOR`, `VERSION_MINOR` and `VERSION_PATCH` in [home_config.h](app/Inc/config/home_config.h) before a release. Home Assistant shows this version. Keep `VERSION_MAJOR` above 0, because the gateway treats 0 as a request to remove the entity.
 
 The pin and peripheral settings are in `bluepill-can-relay-controller.ioc`, which [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) opens. Only changes to these need CubeMX. Put your own code between the `USER CODE` markers in generated files, or the next code generation deletes it.
 
@@ -135,4 +135,4 @@ CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](../../LICENSE)
