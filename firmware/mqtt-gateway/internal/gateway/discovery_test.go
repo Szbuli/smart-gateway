@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	alarmController   = 1
+	sensorController  = 1
 	unknownDeviceType = 9
 )
 
@@ -45,7 +45,7 @@ func TestCounterValueIsNotRetained(t *testing.T) {
 		t.Errorf("got %v", message)
 	}
 
-	receive(gateway, 53, discoveryData(version{1, 0, 0}, alarmController, 200, 47)...)
+	receive(gateway, 53, discoveryData(version{1, 0, 0}, sensorController, 200, 47)...)
 	message := mqtt.only(t)
 	config := discovery(t, message)
 	if message.topic != discoveryTopic+"counter_value_200/config" || !message.retain ||
@@ -56,7 +56,7 @@ func TestCounterValueIsNotRetained(t *testing.T) {
 
 func TestSensorTypeIsRetained(t *testing.T) {
 	gateway, mqtt := newTestGateway(t)
-	receive(gateway, 52, discoveryData(version{1, 2, 3}, alarmController, 30, 47)...)
+	receive(gateway, 52, discoveryData(version{1, 2, 3}, sensorController, 30, 47)...)
 	message := mqtt.only(t)
 	config := discovery(t, message)
 	device := config["device"].(map[string]any)
@@ -65,7 +65,7 @@ func TestSensorTypeIsRetained(t *testing.T) {
 		config["retain"] != true ||
 		config["max"] != float64(math.MaxInt64) ||
 		config["availability_topic"] != "smarthome/alarm_controller/101/status" ||
-		device["name"] != "Alarm controller - 101" ||
+		device["name"] != "Sensor controller - 101" ||
 		device["sw_version"] != "1.2.3" ||
 		device["via_device"] != "Mqtt gateway - dev" {
 		t.Errorf("got %s %s", message.topic, message.payload)
@@ -74,7 +74,7 @@ func TestSensorTypeIsRetained(t *testing.T) {
 
 func TestRemovedEntityIsDeletedFromTheBroker(t *testing.T) {
 	gateway, mqtt := newTestGateway(t)
-	receive(gateway, 53, discoveryData(removal, alarmController, 200, 47)...)
+	receive(gateway, 53, discoveryData(removal, sensorController, 200, 47)...)
 	message := mqtt.only(t)
 	if message.topic != discoveryTopic+"counter_value_200/config" || len(message.payload) != 0 || !message.retain {
 		t.Errorf("got %v", message)
@@ -115,7 +115,7 @@ func TestDiscoveryOfTopicIDsAbove255(t *testing.T) {
 	gateway.Routes = append(gateway.Routes,
 		routing.Route{TopicID: 300, Topic: "device/${deviceId}/state", Converter: "uint8ToOnOff"},
 		routing.Route{TopicID: 301, Topic: "device/${deviceId}/status", Converter: "heartbeat"})
-	receive(gateway, 50, discoveryData(version{1, 2, 3}, alarmController, 300, 301)...)
+	receive(gateway, 50, discoveryData(version{1, 2, 3}, sensorController, 300, 301)...)
 	message := mqtt.only(t)
 	config := discovery(t, message)
 	if message.topic != "homeassistant/binary_sensor/alarm_controller_101/sensor_300/config" ||
@@ -127,12 +127,12 @@ func TestDiscoveryOfTopicIDsAbove255(t *testing.T) {
 func TestInvalidDiscoveryIsNotPublished(t *testing.T) {
 	gateway, mqtt := newTestGateway(t)
 	const unknownTopicID = 255
-	tooShort := discoveryData(version{1, 2, 3}, alarmController, 15)[:5]
-	incomplete := discoveryData(version{1, 2, 3}, alarmController, 15, 47)[:7]
+	tooShort := discoveryData(version{1, 2, 3}, sensorController, 15)[:5]
+	incomplete := discoveryData(version{1, 2, 3}, sensorController, 15, 47)[:7]
 	receive(gateway, 50, tooShort...)
 	receive(gateway, 50, incomplete...)
-	receive(gateway, 50, discoveryData(version{1, 2, 3}, alarmController, unknownTopicID)...)
-	receive(gateway, 50, discoveryData(version{1, 2, 3}, alarmController, 15, unknownTopicID)...)
+	receive(gateway, 50, discoveryData(version{1, 2, 3}, sensorController, unknownTopicID)...)
+	receive(gateway, 50, discoveryData(version{1, 2, 3}, sensorController, 15, unknownTopicID)...)
 	if errors := gateway.Stats.processErrors.Load(); errors != 4 || len(mqtt.messages) != 0 {
 		t.Errorf("%d errors, published %v", errors, mqtt.messages)
 	}
