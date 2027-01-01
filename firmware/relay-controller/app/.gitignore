@@ -1,0 +1,8 @@
+/build/
+/Debug/
+.settings/*
+!.settings/bundles*.store.json
+.mxproject
+.project
+/cmake/starm-clang.cmake
+*.launch

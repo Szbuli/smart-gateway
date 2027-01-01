@@ -1,0 +1,6 @@
+{
+    "cmake.sourceDirectory": [
+        "${workspaceFolder}/firmware/sensor-controller/app",
+        "${workspaceFolder}/firmware/relay-controller/app"
+    ]
+}

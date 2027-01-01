@@ -17,6 +17,38 @@
             "request": "launch",
             "program": "${workspaceFolder}/firmware/resource-monitor",
             "cwd": "${workspaceFolder}/firmware/resource-monitor"
+        },
+        {
+            "type": "stlinkgdbtarget",
+            "name": "Debug the sensor controller",
+            "request": "launch",
+            "origin": "snippet",
+            "cwd": "${workspaceFolder}/firmware/sensor-controller/app",
+            "preBuild": "${command:st-stm32-ide-debug-launch.build}",
+            "runEntry": "main",
+            "serverInterfaceFrequency": "140",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${command:st-stm32-ide-debug-launch.get-projects-binary-from-context1}",
+                    "symbolFileName": "${command:st-stm32-ide-debug-launch.get-projects-binary-from-context1}"
+                }
+            ]
+        },
+        {
+            "type": "stlinkgdbtarget",
+            "name": "Debug the relay controller",
+            "request": "launch",
+            "origin": "snippet",
+            "cwd": "${workspaceFolder}/firmware/relay-controller/app",
+            "preBuild": "${command:st-stm32-ide-debug-launch.build}",
+            "runEntry": "main",
+            "serverInterfaceFrequency": "140",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${command:st-stm32-ide-debug-launch.get-projects-binary-from-context1}",
+                    "symbolFileName": "${command:st-stm32-ide-debug-launch.get-projects-binary-from-context1}"
+                }
+            ]
         }
     ]
 }

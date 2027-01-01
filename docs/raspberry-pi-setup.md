@@ -10,7 +10,7 @@ You need:
 
 - a 64-bit capable Raspberry Pi; a Zero 2 W is enough
 - an SD card, and a computer to write it
-- the [header board](../board/README.md), if you use CAN devices; an MCP2515 module with an 8 MHz crystal also works
+- the [header board](../board/gateway/README.md), if you use CAN devices; an MCP2515 module with an 8 MHz crystal also works
 - a Zigbee USB adapter that [Zigbee2MQTT supports](https://www.zigbee2mqtt.io/guide/adapters/), if you use Zigbee devices; the example configuration is for a CC2652R stick such as the Electrolama zzh
 - the host name, port, user name and password of your MQTT broker
 
