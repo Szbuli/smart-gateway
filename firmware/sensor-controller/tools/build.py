@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Builds the release files of the alarm controller into firmware/build.
+"""Builds the release files of the sensor controller into firmware/build.
 
-alarm-controller-<version>.hex  bootloader and firmware, for the first flashing with an ST-LINK
-alarm-controller-<version>.ota  update package for can-ota in the smart-gateway repository
+sensor-controller-<version>.hex  bootloader and firmware, for the first flashing with an ST-LINK
+sensor-controller-<version>.ota  update package for can-ota in the smart-gateway repository
 """
 
 import argparse
@@ -128,7 +128,7 @@ def main():
     objects = compile_all(gcc, sources, includes, arguments.optimization, BUILD / "app")
     images = {}
     for slot, address in SLOTS.items():
-        images[slot] = link(tools, objects, APP / "slot.ld", f"alarm-controller-slot-{slot}",
+        images[slot] = link(tools, objects, APP / "slot.ld", f"sensor-controller-slot-{slot}",
                             ["--specs=nosys.specs", "--specs=nano.specs", f"-Wl,--defsym=__slot_origin__={address:#x}",
                              "-Wl,--start-group", "-lc", "-lm", "-Wl,--end-group"])
 
@@ -138,8 +138,8 @@ def main():
                       ["-nostartfiles", "--specs=nosys.specs", "--specs=nano.specs"])
 
     version = ".".join(str(read_define(f"VERSION_{part}")) for part in ("MAJOR", "MINOR", "PATCH"))
-    name = BUILD / f"alarm-controller-{version}"
-    manifest = {"name": "alarm-controller", "version": version,
+    name = BUILD / f"sensor-controller-{version}"
+    manifest = {"name": "sensor-controller", "version": version,
                 "deviceType": read_define("DEVICE_TYPE_ID_ALARM_CONTROLLER")}
     with zipfile.ZipFile(f"{name}.ota", "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("manifest.json", json.dumps(manifest, indent=2))

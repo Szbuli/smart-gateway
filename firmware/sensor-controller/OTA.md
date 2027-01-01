@@ -7,7 +7,7 @@ A board can be updated from the gateway, without opening its box. The sensors ar
 The board needs a firmware that was flashed once with an ST-LINK from the `.hex` file, see [Build and flash](../README.md#build-and-flash).
 
 1. Raise the version in `home_config.h` and run `python firmware/tools/build.py`.
-2. Copy `firmware/build/alarm-controller-<version>.ota` to the gateway.
+2. Copy `firmware/build/sensor-controller-<version>.ota` to the gateway.
 3. Install it on the gateway with [can-ota](https://github.com/Szbuli/smart-gateway/blob/master/firmware/can-ota/README.md), which is part of the smart-gateway repository.
 
 ## How it works

@@ -1,10 +1,10 @@
-# Alarm controller
+# Sensor controller
 
 A 15-input sensor board for a smart home. It reads wired alarm sensors and pulse counters, and reports them over CAN bus. The [smart gateway](https://github.com/Szbuli/smart-gateway) forwards the messages to MQTT and registers the inputs in Home Assistant.
 
 ```mermaid
 flowchart LR
-  sensors[Alarm sensors, contacts, meters] --> board[Alarm controller]
+  sensors[Alarm sensors, contacts, meters] --> board[Sensor controller]
   board <-->|CAN, 500 kbit/s| gw[mqtt-gateway on a Raspberry Pi]
   gw <--> broker[MQTT broker]
   broker <--> ha[Home Assistant]
@@ -79,7 +79,7 @@ The board compares each input with its own supply voltage, so the readings do no
 
 ## MQTT topics
 
-All topics start with `smarthome/alarm_controller/<device ID>/`.
+All topics start with `smarthome/alarm_controller/<device ID>/`. They keep the former name of the board, because Home Assistant identifies the entities by their topics.
 
 | Topic | Direction | Payload |
 |---|---|---|
@@ -112,7 +112,7 @@ Hold the reset-to-defaults button (S2, connected to PB8), restart the board with
 4. Flash a board for the first time: connect an ST-LINK to the `PROGRAMMER` header (SWCLK, GND, SWDIO), power the board, and run this command. It erases the whole chip, writes the bootloader and the firmware, verifies them and restarts the board.
 
    ```sh
-   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/alarm-controller-<version>.hex -v -rst
+   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/sensor-controller-<version>.hex -v -rst
    ```
 
    `STM32_Programmer_CLI` is part of STM32CubeProgrammer. The extension also installs it, in `%LOCALAPPDATA%\stm32cube\bundles\programmer\<version>\bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.

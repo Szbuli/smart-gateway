@@ -132,10 +132,10 @@ class TamperTest(unittest.TestCase):
 
     def test_the_real_firmware_handles_the_interrupt(self):
         tools = build.find_toolchain(None)
-        symbols = subprocess.run([str(tools / "arm-none-eabi-nm"), str(build.BUILD / "alarm-controller-slot-a.elf")],
+        symbols = subprocess.run([str(tools / "arm-none-eabi-nm"), str(build.BUILD / "sensor-controller-slot-a.elf")],
                                  capture_output=True, text=True, check=True).stdout
         address = {line.split()[2]: int(line.split()[0], 16) for line in symbols.splitlines() if len(line.split()) == 3}
-        image = (build.BUILD / "alarm-controller-slot-a.bin").read_bytes()
+        image = (build.BUILD / "sensor-controller-slot-a.bin").read_bytes()
         handler = struct.unpack_from("<I", image, 4 * EXTI15_10_VECTOR)[0] & ~1
         self.assertEqual(handler, address["EXTI15_10_IRQHandler"])
         self.assertNotEqual(handler, address["Default_Handler"])

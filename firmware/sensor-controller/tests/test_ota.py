@@ -401,7 +401,7 @@ class OtaTest(unittest.TestCase):
 
     def test_bootloader_accepts_the_real_firmware(self):
         for slot in "ab":
-            image = (build.BUILD / f"alarm-controller-slot-{slot}.bin").read_bytes()
+            image = (build.BUILD / f"sensor-controller-slot-{slot}.bin").read_bytes()
             stack, reset = struct.unpack("<II", image[:8])
             self.assertEqual(stack, RAM + 20 * 1024)
             self.assertTrue(build.SLOTS[slot] < reset < build.SLOTS[slot] + len(image))
