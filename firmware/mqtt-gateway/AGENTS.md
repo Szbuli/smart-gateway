@@ -42,6 +42,8 @@ Keep the total test coverage above 95%. `internal/mqtt/client_test.go` starts a 
 
 The gateway subscribes to every topic in `config.csv` except the `heartbeat`, `config/*` and `ignore` rows, using `noLocal` so that it does not receive its own messages. This needs MQTT 5.
 
+Every gateway receives the messages of every location. To keep the measurements of the other locations off its CAN bus, a gateway adds the user property `sender` to the messages that it publishes, and ignores a live message that has it. Some brokers deliver user properties only if the client sets `RequestProblemInfo`. The gateway does not ignore retained messages, because those are settings that the devices need. The topic cannot decide this: a device also sends its counter on `set_count`, which is a command when it comes from Home Assistant.
+
 `Heartbeats` opens a separate MQTT connection for each CAN device, so that each has its own last will. If the gateway dies, the broker marks every device offline. The gateway relies on this when it stops, and exits without closing the connections. When a device falls silent, its connection is closed with reason code 4, which makes the broker publish the last will. If the broker is unreachable then, the connection stays until it can be closed this way.
 
 The client IDs are fixed. After a power cut the broker therefore replaces the old connections at once. With random IDs it would publish their last wills later, over the new `online`.

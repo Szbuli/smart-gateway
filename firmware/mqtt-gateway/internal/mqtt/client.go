@@ -21,6 +21,9 @@ const (
 
 	publishRetryDelay = time.Second
 	clientIDPrefix    = "mqtt-gateway-"
+
+	senderProperty = "sender"
+	gatewaySender  = "mqtt-gateway"
 )
 
 type ErrorHandler func(action string, err error)
@@ -66,12 +69,19 @@ func (c *Client) Connect(topics []string, handle func(topic string, payload []by
 	})
 	options.OnPublishReceived = []func(paho.PublishReceived) (bool, error){
 		func(received paho.PublishReceived) (bool, error) {
-			handle(received.Packet.Topic, received.Packet.Payload)
+			if !isFromAnotherGateway(received.Packet) {
+				handle(received.Packet.Topic, received.Packet.Payload)
+			}
 			return true, nil
 		},
 	}
 
 	go c.sendOutbox(connectBroker(options))
+}
+
+func isFromAnotherGateway(message *paho.Publish) bool {
+	// stored settings are for the devices, whoever sent them
+	return !message.Retain && message.Properties.User.Get(senderProperty) == gatewaySender
 }
 
 func (c *Client) Publish(topic string, payload []byte, retain bool) {
@@ -100,5 +110,8 @@ func publishTo(broker publisher, message outgoingMessage, qos byte) (*paho.Publi
 		Payload: message.payload,
 		Retain:  message.retain,
 		QoS:     qos,
+		Properties: &paho.PublishProperties{
+			User: paho.UserProperties{{Key: senderProperty, Value: gatewaySender}},
+		},
 	})
 }

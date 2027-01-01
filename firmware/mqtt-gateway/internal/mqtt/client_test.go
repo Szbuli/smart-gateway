@@ -163,6 +163,39 @@ func TestGatewayConnection(t *testing.T) {
 	expect("command/8 after the outage")
 }
 
+func TestMessagesOfOtherGatewaysAreIgnored(t *testing.T) {
+	b := startBroker(t, new(auth.AllowHook))
+	otherSettings := b.settings
+	otherSettings.GatewayName = "other"
+	other := NewClient(otherSettings, ignoreError)
+	other.Connect([]string{"unused"}, func(string, []byte) {}, func() {})
+	other.Publish("config/7", []byte("stored"), true)
+	b.waitFor(t, "config/7", "stored")
+
+	received := make(chan string, 10)
+	client := NewClient(b.settings, ignoreError)
+	client.Connect([]string{"config/+", "count/+"},
+		func(topic string, payload []byte) { received <- topic + " " + string(payload) }, func() {})
+	expect := func(want string) {
+		t.Helper()
+		select {
+		case got := <-received:
+			if got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no %q", want)
+		}
+	}
+	expect("config/7 stored")
+
+	other.Publish("config/7", []byte("changed"), true)
+	other.Publish("count/7", []byte("1"), false)
+	b.waitFor(t, "count/7", "1")
+	b.Publish("count/7", []byte("2"), false, 1)
+	expect("count/7 2")
+}
+
 type restrictedHook struct {
 	auth.AllowHook
 	allowLogin bool
