@@ -19,7 +19,7 @@ var versionFile string
 
 const (
 	gatewayDir     = "/gateway"
-	defaultURL     = "https://raw.githubusercontent.com/Szbuli/smart-gateway/master/firmware/docker-compose.yaml"
+	defaultURL     = "https://raw.githubusercontent.com/Szbuli/smarthome/master/firmware/docker-compose.yaml"
 	updateHour     = 3
 	maxRandomDelay = 30 * time.Minute
 )

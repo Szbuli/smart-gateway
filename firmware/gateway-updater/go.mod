@@ -1,4 +1,4 @@
-module github.com/Szbuli/smart-gateway/firmware/gateway-updater
+module github.com/Szbuli/smarthome/firmware/gateway-updater
 
 go 1.26
 

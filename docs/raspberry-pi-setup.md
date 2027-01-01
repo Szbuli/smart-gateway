@@ -149,7 +149,7 @@ If the file has `interface` or `ssid` lines, move the new line above the first o
 1. Download the repository and copy the files you need:
 
    ```sh
-   git clone --depth 1 https://github.com/Szbuli/smart-gateway.git ~/smart-gateway-repo
+   git clone --depth 1 https://github.com/Szbuli/smarthome.git ~/smart-gateway-repo
    mkdir -p ~/smart-gateway/mqtt-gateway ~/smart-gateway/resource-monitor ~/smart-gateway/zigbee2mqtt
    cd ~/smart-gateway-repo/firmware
    cp docker-compose.yaml ~/smart-gateway/
