@@ -24,7 +24,7 @@ The updater watches the new firmware for 20 seconds and then confirms it. Do not
 
 A package can be installed only on the type of device that it was built for. The updater and the device both check this before they erase anything.
 
-`mqtt-gateway` can keep running. It does not know the topic IDs of the update, so it logs harmless errors about the replies of the device.
+`mqtt-gateway` can keep running, because it ignores the messages of the update. Versions before 1.1.2 log harmless errors about the replies of the device.
 
 Anyone with access to the CAN bus can install a firmware, because the packages are not signed.
 

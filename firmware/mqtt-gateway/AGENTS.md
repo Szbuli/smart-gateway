@@ -40,7 +40,7 @@ Keep the total test coverage above 95%. `internal/mqtt/client_test.go` starts a 
 - CAN to MQTT: `can.Receive` → `Gateway.HandleCAN` → converter, `Heartbeats` or `publishDiscovery` → `mqtt.Client.Publish`
 - MQTT to CAN: `mqtt.Client` → `Gateway.HandleMQTT` → `CANQueue` → `can.Sender`
 
-The gateway subscribes to every topic in `config.csv` except the `heartbeat` and `config/*` rows, using `noLocal` so that it does not receive its own messages. This needs MQTT 5.
+The gateway subscribes to every topic in `config.csv` except the `heartbeat`, `config/*` and `ignore` rows, using `noLocal` so that it does not receive its own messages. This needs MQTT 5.
 
 `Heartbeats` opens a separate MQTT connection for each CAN device, so that each has its own last will. If the gateway dies, the broker marks every device offline. The gateway relies on this when it stops, and exits without closing the connections. When a device falls silent, its connection is closed with reason code 4, which makes the broker publish the last will. If the broker is unreachable then, the connection stays until it can be closed this way.
 
@@ -61,6 +61,8 @@ The Pi Zero 2 W has 512 MB for all services, so keep the memory use low. The MQT
 **uint16 values have a different byte order in each direction.** The devices send them big-endian, but read the device ID that the gateway sends on topics 14 and 100 little-endian. The firmware of both controllers does this, so do not make the two directions of `uint16ToNumber` equal.
 
 `set_count` must not be retained: the broker would send the last count when the gateway starts, and the device would lose what it counted in the meantime.
+
+The topic IDs of the firmware update must stay `ignore`. With a value converter the gateway would subscribe to their topic, and anyone on the broker could send update commands to the devices.
 
 ## Common changes
 

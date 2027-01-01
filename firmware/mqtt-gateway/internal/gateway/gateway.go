@@ -48,6 +48,9 @@ func (g *Gateway) canToMQTT(message can.Message) error {
 	if route == nil {
 		return errors.New("unknown topic ID")
 	}
+	if route.IsIgnored() {
+		return nil
+	}
 	if route.IsHeartbeat() {
 		g.Heartbeats.deviceSeen(route.TopicFor(message.DeviceID), time.Now())
 		return nil
