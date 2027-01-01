@@ -1,4 +1,4 @@
-# Smart gateway
+# Smart home
 
 Raspberry Pi gateway that connects CAN and Zigbee devices to Home Assistant over MQTT, and the firmware of the CAN devices. See [README.md](README.md) for the architecture and deployment.
 
