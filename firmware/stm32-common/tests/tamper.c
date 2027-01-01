@@ -16,6 +16,7 @@
 #define PORT_WAIT PORT(0x10)
 #define PORT_SENT PORT(0x14)
 #define PORT_DELETED PORT(0x18)
+#define PORT_WAIT_LEFT PORT(0x1C)
 
 extern uint32_t _estack, _sbss, _ebss;
 void Reset_Handler(void);
@@ -60,12 +61,15 @@ osStatus osDelay(uint32_t milliseconds) {
 }
 
 uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t ticks) {
-	if (!notified) {
+	// an edge ends the wait only if the interrupt handler notifies the task
+	while (!notified && ticks > 0) {
 		PORT_WAIT = ticks;
+		ticks = PORT_WAIT_LEFT;
 		handleEdges();
 	}
+	uint32_t result = notified;
 	notified = 0;
-	return 1;
+	return result;
 }
 
 void vTaskDelete(TaskHandle_t task) {

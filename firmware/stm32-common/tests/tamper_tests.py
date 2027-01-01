@@ -19,7 +19,7 @@ class Board:
         self.image = image
         self.toggles = sorted(toggles)
         self.enabled = enabled
-        self.now = self.edges = 0
+        self.now = self.edges = self.wait_end = 0
         self.closed = 1
         self.deleted = False
         self.sent = []
@@ -57,6 +57,8 @@ class Board:
         elif port == 0x0C:
             answer = self.edges
             self.edges = max(0, self.edges - 1)
+        elif port == 0x1C:
+            answer = self.wait_end - self.now
         else:
             raise AssertionError(f"unexpected read of {address:#x}")
         uc.mem_write(address, struct.pack("<I", answer))
@@ -66,7 +68,8 @@ class Board:
         if port == 0x08:
             self.advance(self.now + value)
         elif port == 0x10:
-            self.advance(min([self.now + value, *self.toggles[:1]]))
+            self.wait_end = self.now + value
+            self.advance(min([self.wait_end, *self.toggles[:1]]))
         elif port == 0x14:
             self.sent.append((self.now, value))
         elif port == 0x18:
