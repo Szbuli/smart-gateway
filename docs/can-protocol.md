@@ -24,8 +24,8 @@ The bus runs at 500 kbit/s. Every message is a data frame with a 29-bit extended
 | 80-94 | sensor controller: counter values |
 | 100-123 | relay controller |
 | 200-214 | sensor controller: setting the counters |
-| 300-302 | sensor controller: [firmware update](can-ota.md#protocol), not in `config.csv` |
-| 310-312 | relay controller: [firmware update](can-ota.md#protocol), not in `config.csv` |
+| 300-302 | sensor controller: [firmware update](can-ota.md#protocol), ignored by `mqtt-gateway` |
+| 310-312 | relay controller: [firmware update](can-ota.md#protocol), ignored by `mqtt-gateway` |
 
 ## Payloads
 

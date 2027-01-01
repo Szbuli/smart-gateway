@@ -19,6 +19,7 @@ const (
 	sensorIDVariable = "${sensorId}"
 	noDeviceID       = "0"
 	heartbeat        = "heartbeat"
+	ignore           = "ignore"
 	configPrefix     = "config/"
 )
 
@@ -55,11 +56,15 @@ func (r Route) hasKnownConverter() bool {
 	if entityType, found := r.EntityType(); found {
 		return slices.Contains(entityTypes, entityType)
 	}
-	return r.IsHeartbeat() || r.convertsValues()
+	return r.IsHeartbeat() || r.IsIgnored() || r.convertsValues()
 }
 
 func (r Route) IsHeartbeat() bool {
 	return r.Converter == heartbeat
+}
+
+func (r Route) IsIgnored() bool {
+	return r.Converter == ignore
 }
 
 func (r Route) EntityType() (entityType string, found bool) {

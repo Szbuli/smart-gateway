@@ -87,6 +87,16 @@ func TestCANToMQTT(t *testing.T) {
 	}
 }
 
+func TestFirmwareUpdateMessagesAreIgnored(t *testing.T) {
+	gateway, mqtt := newTestGateway(t)
+	for _, topicID := range []uint16{300, 301, 302, 310, 311, 312} {
+		receive(gateway, topicID, 16, 0, 0, 1)
+	}
+	if errors := gateway.Stats.processErrors.Load(); errors != 0 || len(mqtt.messages) != 0 {
+		t.Errorf("%d errors, published %v", errors, mqtt.messages)
+	}
+}
+
 func TestMQTTToCAN(t *testing.T) {
 	gateway, _ := newTestGateway(t)
 	for _, test := range []struct {

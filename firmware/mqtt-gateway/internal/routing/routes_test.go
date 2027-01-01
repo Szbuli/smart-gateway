@@ -18,6 +18,7 @@ func TestSubscriptions(t *testing.T) {
 		"smarthome/alarm_controller/config":                                true,
 		"smarthome/alarm_controller/+/status":                              false,
 		"homeassistant/switch/relay_controller_+/relay_${sensorId}/config": false,
+		"": false,
 	} {
 		if slices.Contains(topics, topic) != want {
 			t.Errorf("%s: want %v", topic, want)
@@ -56,6 +57,7 @@ func TestRouteOfATopic(t *testing.T) {
 		{TopicID: 1, Topic: "device/${deviceId}/status", Converter: heartbeat},
 		{TopicID: 2, Topic: "device/${deviceId}/state", Converter: "uint8ToOnOff"},
 		{TopicID: 3, Topic: "device/config", Converter: "uint16ToNumber"},
+		{TopicID: 4, Converter: ignore},
 	}
 	for _, test := range []struct {
 		topic    string
@@ -67,6 +69,7 @@ func TestRouteOfATopic(t *testing.T) {
 		{"device/7/status", 0, ""},
 		{"device/7/8/state", 0, ""},
 		{"other/7/state", 0, ""},
+		{"", 0, ""},
 	} {
 		route, deviceID := routes.ByTopic(test.topic)
 		if route == nil {

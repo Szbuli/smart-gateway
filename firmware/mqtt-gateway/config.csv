@@ -94,3 +94,9 @@ can-id,mqtt-topic,converter,retain
 121,smarthome/relay_controller/${deviceId}/heartbeat/config,uint8ToOnOff,false
 122,homeassistant/switch/relay_controller_${deviceId}/relay_${sensorId}/config,config/switch,true
 123,homeassistant/binary_sensor/relay_controller_${deviceId}/status/config,config/connectivity_status,true
+300,,ignore,false
+301,,ignore,false
+302,,ignore,false
+310,,ignore,false
+311,,ignore,false
+312,,ignore,false

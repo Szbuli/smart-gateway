@@ -43,7 +43,7 @@ func TestValuesToCAN(t *testing.T) {
 }
 
 func TestInvalidValuesAreRejected(t *testing.T) {
-	for _, converter := range []string{"uint8ToOnOff", "uint8ToNumber", "uint16ToNumber", "uint64ToNumber", heartbeat} {
+	for _, converter := range []string{"uint8ToOnOff", "uint8ToNumber", "uint16ToNumber", "uint64ToNumber", heartbeat, ignore} {
 		route := Route{Converter: converter}
 		if value, err := route.ToMQTT(nil); err == nil {
 			t.Errorf("%s: got %q from an empty message", converter, value)

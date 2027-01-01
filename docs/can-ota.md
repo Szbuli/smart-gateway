@@ -34,7 +34,7 @@ The bootloader, the code that receives the update and the build script are in [s
 
 ## Protocol
 
-The [frames](can-protocol.md#frames) are the usual ones. The topic IDs are not in `config.csv`, because `mqtt-gateway` does not handle them. Devices of different types can have the same device ID, so each type has its own three topic IDs:
+The [frames](can-protocol.md#frames) are the usual ones. `mqtt-gateway` ignores their topic IDs, which have the `ignore` converter in `config.csv`. Devices of different types can have the same device ID, so each type has its own three topic IDs:
 
 | Sensor controller | Relay controller | Direction | Contents |
 |---|---|---|---|

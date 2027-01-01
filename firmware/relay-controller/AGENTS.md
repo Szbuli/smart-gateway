@@ -29,7 +29,7 @@ python tests/test_tamper.py
 ## Keep in mind
 
 - The relays switch real loads. They must stay off from the reset until the first command, and must change only on a command. Every restart switches them off, so do not add restarts without a reason.
-- CAN IDs, payload layouts and byte order are a contract with the gateway, described in [can-protocol.md](../../docs/can-protocol.md). `config.csv` of `mqtt-gateway` is the authoritative ID list. Ask before changing any of these. The IDs 310-312 of the update are only in `can-ids.h` and in `firmware/can-ota/can_ota.py`.
+- CAN IDs, payload layouts and byte order are a contract with the gateway, described in [can-protocol.md](../../docs/can-protocol.md). `config.csv` of `mqtt-gateway` is the authoritative ID list. Ask before changing any of these. The IDs 310-312 of the update are also in `firmware/can-ota/can_ota.py`, and `mqtt-gateway` ignores them.
 - The device type is 2. The sensor controller is 1, and an update package is refused by the other type.
 - The bootloader starts the watchdog, so a task that blocks `watchdogTask` for about 17 seconds restarts the board.
 - A new version must be able to read the EEPROM settings of the previous one, and the other way round, because an update can be rolled back. The addresses are in `home_config.h`.

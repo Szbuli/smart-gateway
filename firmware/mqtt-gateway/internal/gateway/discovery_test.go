@@ -113,12 +113,12 @@ func TestDiscoveryOfEachEntityType(t *testing.T) {
 func TestDiscoveryOfTopicIDsAbove255(t *testing.T) {
 	gateway, mqtt := newTestGateway(t)
 	gateway.Routes = append(gateway.Routes,
-		routing.Route{TopicID: 300, Topic: "device/${deviceId}/state", Converter: "uint8ToOnOff"},
-		routing.Route{TopicID: 301, Topic: "device/${deviceId}/status", Converter: "heartbeat"})
-	receive(gateway, 50, discoveryData(version{1, 2, 3}, sensorController, 300, 301)...)
+		routing.Route{TopicID: 400, Topic: "device/${deviceId}/state", Converter: "uint8ToOnOff"},
+		routing.Route{TopicID: 401, Topic: "device/${deviceId}/status", Converter: "heartbeat"})
+	receive(gateway, 50, discoveryData(version{1, 2, 3}, sensorController, 400, 401)...)
 	message := mqtt.only(t)
 	config := discovery(t, message)
-	if message.topic != "homeassistant/binary_sensor/alarm_controller_101/sensor_300/config" ||
+	if message.topic != "homeassistant/binary_sensor/alarm_controller_101/sensor_400/config" ||
 		config["state_topic"] != "device/101/state" || config["availability_topic"] != "device/101/status" {
 		t.Errorf("got %s %s", message.topic, message.payload)
 	}
