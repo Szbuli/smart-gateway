@@ -12,6 +12,7 @@ import (
 const (
 	gatewayUpdate = "update"
 	deviceUpdate  = "can-update"
+	selfUpdate    = "self-update"
 )
 
 type mqttClient struct {
@@ -31,19 +32,23 @@ func connectMQTT(settings Settings, version string) *mqttClient {
 }
 
 func (m *mqttClient) options() *paho.ClientOptions {
-	return paho.NewClientOptions().
-		AddBroker("tls://"+m.settings.Host+":"+m.settings.Port).
-		SetClientID("gateway-updater-"+m.settings.DeviceName).
-		SetUsername(m.settings.Username).
-		SetPassword(m.settings.Password).
+	return m.connection("gateway-updater-").
 		SetWill(m.topic("status"), "offline", 0, true).
-		SetConnectRetry(true).
-		SetConnectRetryInterval(30 * time.Second).
-		SetMaxReconnectInterval(time.Minute).
 		SetOnConnectHandler(func(paho.Client) {
 			log.Print("connected to the broker")
 			m.publishAll()
-		}).
+		})
+}
+
+func (m *mqttClient) connection(clientPrefix string) *paho.ClientOptions {
+	return paho.NewClientOptions().
+		AddBroker("tls://" + m.settings.Host + ":" + m.settings.Port).
+		SetClientID(clientPrefix + m.settings.DeviceName).
+		SetUsername(m.settings.Username).
+		SetPassword(m.settings.Password).
+		SetConnectRetry(true).
+		SetConnectRetryInterval(30 * time.Second).
+		SetMaxReconnectInterval(time.Minute).
 		SetConnectionLostHandler(func(_ paho.Client, err error) {
 			log.Printf("connection to the broker lost: %v", err)
 		})
@@ -71,6 +76,20 @@ func (m *mqttClient) report(name string, result Result) {
 	}
 }
 
+func (m *mqttClient) forget(name string) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	delete(m.last, name)
+}
+
+func (m *mqttClient) publishLast() {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	for name, payload := range m.last {
+		m.publish(m.topic(name), payload)
+	}
+}
+
 func (m *mqttClient) close() {
 	m.publish(m.topic("status"), []byte("offline"))
 	m.client.Disconnect(500)
@@ -91,7 +110,7 @@ func (m *mqttClient) publishAll() {
 		"payload_on":   "online",
 		"payload_off":  "offline",
 	})
-	for _, name := range []string{gatewayUpdate, deviceUpdate} {
+	for _, name := range []string{gatewayUpdate, deviceUpdate, selfUpdate} {
 		m.publishConfig("sensor", name, map[string]any{
 			"device":                device,
 			"icon":                  "mdi:update",
@@ -100,12 +119,7 @@ func (m *mqttClient) publishAll() {
 		})
 	}
 	m.publish(m.topic("status"), []byte("online"))
-
-	m.mutex.Lock()
-	defer m.mutex.Unlock()
-	for name, payload := range m.last {
-		m.publish(m.topic(name), payload)
-	}
+	m.publishLast()
 }
 
 func (m *mqttClient) publishConfig(component, object string, config map[string]any) {

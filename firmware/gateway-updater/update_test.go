@@ -15,6 +15,13 @@ import (
 
 const service = "resource-monitor"
 
+var (
+	currentFile  = serviceFiles.current
+	newFile      = serviceFiles.new
+	previousFile = serviceFiles.previous
+	rejectedFile = serviceFiles.rejected
+)
+
 type fakeDocker struct {
 	dir     string
 	running map[string]string
@@ -158,6 +165,7 @@ func newGateway(t *testing.T, master string) *gateway {
 	t.Cleanup(server.Close)
 	g.updater = &Updater{
 		Dir:    dir,
+		Files:  serviceFiles,
 		URL:    server.URL,
 		Docker: g.docker,
 		Sleep:  func(time.Duration) {},

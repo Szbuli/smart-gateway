@@ -19,17 +19,16 @@ var versionFile string
 
 const (
 	gatewayDir     = "/gateway"
-	defaultURL     = "https://raw.githubusercontent.com/Szbuli/smarthome/master/firmware/docker-compose.yaml"
+	defaultURL     = "https://raw.githubusercontent.com/Szbuli/smarthome/master/firmware"
 	updateHour     = 3
 	maxRandomDelay = 30 * time.Minute
+
+	defaultCheckTime = 3 * time.Minute
 )
 
 func main() {
 	if len(os.Args) > 1 {
-		if os.Args[1] != "can" {
-			log.Fatal(errUsage)
-		}
-		if err := newDeviceUpdater(gatewayDir).command(os.Args[2:], os.Stdout); err != nil {
+		if err := runCommand(gatewayDir, os.Args[1:]); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -41,6 +40,16 @@ func main() {
 	}
 }
 
+func runCommand(dir string, args []string) error {
+	switch args[0] {
+	case "can":
+		return newDeviceUpdater(dir).command(args[1:], os.Stdout)
+	case helperCommand:
+		return replaceUpdater(dir)
+	}
+	return errUsage
+}
+
 func serve(dir string, signals <-chan os.Signal) error {
 	version := strings.TrimSpace(versionFile)
 	log.Printf("gateway-updater %s", version)
@@ -49,7 +58,7 @@ func serve(dir string, signals <-chan os.Signal) error {
 	if err != nil {
 		return err
 	}
-	checkTime, err := durationOr("CHECK_TIME", 3*time.Minute)
+	checkTime, err := durationOr("CHECK_TIME", defaultCheckTime)
 	if err != nil {
 		return err
 	}
@@ -59,14 +68,8 @@ func serve(dir string, signals <-chan os.Signal) error {
 	}
 	mqtt := connectMQTT(settings, version)
 
-	updater := &Updater{
-		Dir:       dir,
-		URL:       envOr("COMPOSE_URL", defaultURL),
-		Docker:    docker,
-		CheckTime: checkTime,
-		Sleep:     time.Sleep,
-	}
-
+	services := newUpdater(dir, serviceFiles, docker, checkTime)
+	self := &SelfUpdater{newUpdater(dir, updaterFiles, docker, checkTime), docker}
 	devices := newDeviceUpdater(dir)
 
 	for {
@@ -82,15 +85,34 @@ func serve(dir string, signals <-chan os.Signal) error {
 		case <-time.After(time.Until(next)):
 		}
 
-		result := updater.Run()
+		result := services.Run()
 		log.Printf("%s: %s", result.State, result.Message)
 		mqtt.report(gatewayUpdate, result)
-		if result.State != StateCurrent && result.State != StateUpdated {
+		if result.State == StateCurrent || result.State == StateUpdated {
+			result = devices.Run()
+			log.Printf("CAN devices %s: %s", result.State, result.Message)
+			mqtt.report(deviceUpdate, result)
+		}
+
+		result = self.Run()
+		if result.State == stateHandedOver {
+			log.Print("the helper replaces gateway-updater")
+			mqtt.forget(selfUpdate)
 			continue
 		}
-		result = devices.Run()
-		log.Printf("CAN devices %s: %s", result.State, result.Message)
-		mqtt.report(deviceUpdate, result)
+		log.Printf("gateway-updater %s: %s", result.State, result.Message)
+		mqtt.report(selfUpdate, result)
+	}
+}
+
+func newUpdater(dir string, files composeFiles, docker Docker, checkTime time.Duration) *Updater {
+	return &Updater{
+		Dir:       dir,
+		Files:     files,
+		URL:       envOr("SOURCE_URL", defaultURL) + "/" + files.current,
+		Docker:    docker,
+		CheckTime: checkTime,
+		Sleep:     time.Sleep,
 	}
 }
 

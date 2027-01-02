@@ -8,7 +8,7 @@ chmod 755 "$work"
 
 cleanup() {
   docker logs gateway-updater 2>&1 | tail -60
-  docker rm --force gateway-updater broker web house-service house-can > /dev/null 2>&1 || true
+  docker rm --force gateway-updater-helper gateway-updater broker web house-service house-can > /dev/null 2>&1 || true
   docker network rm house_default > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -48,21 +48,32 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=broker -addext subje
 chmod 644 "$work"/broker/*
 printf 'listener 8883\ncertfile /mosquitto/config/cert.pem\nkeyfile /mosquitto/config/key.pem\nallow_anonymous true\n' > "$work/broker/mosquitto.conf"
 
-docker run --detach --name broker --publish 127.0.0.1:8883:8883 -v "$work/broker:/mosquitto/config:ro" eclipse-mosquitto:2 > /dev/null
-docker run --detach --name web --publish 127.0.0.1:8080:80 -v "$work/www:/www:ro" busybox:1.37 httpd -f -h /www > /dev/null
+docker run --detach --restart always --name broker --publish 127.0.0.1:8883:8883 -v "$work/broker:/mosquitto/config:ro" eclipse-mosquitto:2 > /dev/null
+docker run --detach --restart always --name web --publish 127.0.0.1:8080:80 -v "$work/www:/www:ro" busybox:1.37 httpd -f -h /www > /dev/null
 (cd "$gateway" && docker compose up --detach)
-cat > "$work/updater.test.yaml" << F
+
+second_image="${image%:*}:second"
+docker tag "$image" "$second_image"
+updater_compose() {
+  local version="$1" updater_image="$2" certificate="${3:-/ca.pem}" command="${4:-[]}"
+  cat > "$work/updater.test.yaml" << F
 services:
   gateway-updater:
-    image: $image
+    image: $updater_image
+    pull_policy: never
+    command: $command
     environment:
-      - SSL_CERT_FILE=/ca.pem
+      - MARKER=$version
+      - SSL_CERT_FILE=$certificate
       - CHECK_TIME=10s
-      - COMPOSE_URL=http://localhost:8080/docker-compose.yaml
+      - SOURCE_URL=http://localhost:8080
     volumes:
       - $work/broker/cert.pem:/ca.pem:ro
 F
-docker compose --project-directory "$gateway" --file "$updater_file" --file "$work/updater.test.yaml" up --detach
+  docker compose --project-directory "$gateway" --file "$updater_file" --file "$work/updater.test.yaml" config
+}
+updater_compose v1 "$image" | tee "$gateway/docker-compose.updater.yaml" > "$work/www/docker-compose.updater.yaml"
+docker compose --file "$gateway/docker-compose.updater.yaml" up --detach
 
 wait_for() {
   local seconds="$1"; shift
@@ -109,6 +120,50 @@ image_exists 1.37
 update "rolled back" v2
 [ "$(docker inspect -f '{{.Id}}' house-can)" = "$can" ] || { echo "an unchanged service was replaced"; exit 1; }
 [ -z "$(docker compose --project-name house ps --all --quiet unused 2> /dev/null)" ]
+
+topic test/house/gateway-updater/self-update | grep '"state":"current"'
+
+helper_exists() { docker inspect gateway-updater-helper > /dev/null 2>&1; }
+helper_is_gone() { ! helper_exists; }
+updater_version() { docker inspect -f '{{.Config.Env}}' gateway-updater | grep -o 'MARKER=[^] ]*' | cut -d= -f2; }
+updater_runs() { [ "$(updater_version 2> /dev/null)" = "$1" ]; }
+start_self_update() {
+  docker kill --signal HUP gateway-updater > /dev/null
+  wait_for 60 helper_exists
+  docker logs --follow gateway-updater-helper 2>&1 | sed 's/^/helper: /' &
+}
+finish_self_update() {
+  local expected_state="$1" expected_version="$2"
+  wait_for 120 helper_is_gone
+  topic test/house/gateway-updater/self-update | tee /dev/stderr | grep "\"state\":\"$expected_state\"" > /dev/null
+  updater_runs "$expected_version" || { echo "unexpected updater: $(updater_version)"; exit 1; }
+  wait_for 30 connected
+  [ "$(topic test/house/gateway-updater/status)" = online ]
+  echo "ok: the updater is $expected_state, running $expected_version"
+}
+
+updater_compose v2 "$second_image" > "$work/www/docker-compose.updater.yaml"
+start_self_update
+finish_self_update updated v2
+docker image inspect "$image" > /dev/null
+
+updater_compose v3 "$second_image" /ca.pem '["broken"]' > "$work/www/docker-compose.updater.yaml"
+start_self_update
+! docker image inspect "$image" > /dev/null 2>&1 || { echo "the image of the replaced updater was not removed"; exit 1; }
+finish_self_update "rolled back" v2
+
+updater_compose v4 "$second_image" /missing.pem > "$work/www/docker-compose.updater.yaml"
+start_self_update
+finish_self_update "rolled back" v2
+
+updater_compose v5 "$second_image" > "$work/www/docker-compose.updater.yaml"
+start_self_update
+wait_for 60 updater_runs v5
+helper_exists
+echo "restarting Docker during the update"
+sudo systemctl restart docker
+helper_exists
+finish_self_update updated v5
 
 docker stop gateway-updater > /dev/null
 [ "$(topic test/house/gateway-updater/status)" = offline ]

@@ -124,7 +124,7 @@ func (u *DeviceUpdater) Run() Result {
 }
 
 func (u *DeviceUpdater) versions() (map[string]string, error) {
-	content, err := os.ReadFile(filepath.Join(u.Dir, currentFile))
+	content, err := os.ReadFile(filepath.Join(u.Dir, serviceFiles.current))
 	if err != nil {
 		return nil, err
 	}

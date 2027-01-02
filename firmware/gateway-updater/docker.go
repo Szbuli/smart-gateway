@@ -11,8 +11,9 @@ import (
 )
 
 type composeDocker struct {
-	dir     string
-	hostDir string
+	dir       string
+	hostDir   string
+	container string
 }
 
 func newComposeDocker(dir string) (*composeDocker, error) {
@@ -30,7 +31,7 @@ func newComposeDocker(dir string) (*composeDocker, error) {
 	}
 	for _, mount := range mounts {
 		if mount.Destination == dir {
-			return &composeDocker{dir, mount.Source}, nil
+			return &composeDocker{dir, mount.Source, container}, nil
 		}
 	}
 	return nil, fmt.Errorf("the directory of the gateway is not mounted at %s", dir)
@@ -86,6 +87,30 @@ func (d *composeDocker) Images(file string) ([]string, error) {
 
 func (d *composeDocker) RemoveImage(image string) error {
 	_, err := run("image", "rm", image)
+	return err
+}
+
+func (d *composeDocker) HelperRuns() bool {
+	status, _, err := d.State(helperName)
+	return err == nil && (status == "running" || status == "restarting")
+}
+
+func (d *composeDocker) StartHelper() error {
+	image, err := run("inspect", "-f", "{{.Image}}", d.container)
+	if err != nil {
+		return err
+	}
+	d.RemoveHelper()
+	// unless-stopped, because the helper has to continue after a power cut
+	_, err = run("run", "--detach", "--name", helperName, "--hostname", helperName,
+		"--restart", "unless-stopped", "--network", "host", "--volumes-from", d.container,
+		"--env", "TZ", "--env", "CHECK_TIME", "--env", "SSL_CERT_FILE",
+		strings.TrimSpace(image), helperCommand)
+	return err
+}
+
+func (d *composeDocker) RemoveHelper() error {
+	_, err := run("rm", "--force", helperName)
 	return err
 }
 
