@@ -1,23 +1,25 @@
-"""Tests the update with the real bootloader, ota.c and can_ota.py, in an emulated STM32F103.
+"""Tests the update with the real bootloader, ota.c and the uploader of gateway-updater, in an emulated STM32F103.
 
-Run by test_ota.py of each controller.
+Run by test_ota.py of each controller. Needs Go.
 """
 
+import json
+import os
 import pathlib
 import random
 import struct
 import subprocess
-import sys
-import zlib
+import tempfile
+import zipfile
 
 from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M3
 
 from controller import COMMON, IMAGE_MAX_SIZE, SLOTS, confirmed_trailer
 
-sys.path.insert(0, str(COMMON.parent / "can-ota"))
-import can_ota  # noqa: E402
-
+FIRST_TOPIC_ID = {1: 300, 2: 310}
+COMMAND_TOPIC, DATA_TOPIC = 0, 1
+CONFIRM = 6
 FLASH, FLASH_SIZE, PAGE = 0x08000000, 64 * 1024, 1024
 RAM = 0x20000000
 FLASH_REGISTERS, IWDG, PORTS = 0x40022000, 0x40003000, 0x50000000
@@ -36,11 +38,62 @@ class PowerCut(Exception):
     pass
 
 
+class UpdateError(Exception):
+    """The uploader reported an error before the new firmware was started."""
+
+
+class Rejected(Exception):
+    """The uploader reported that the device returns to the previous firmware."""
+
+
+class Uploader:
+    """Runs the uploader of gateway-updater, which uses the clock and the CAN bus of the emulated device."""
+
+    def __init__(self, folder):
+        self.folder = pathlib.Path(folder)
+        self.program = self.folder / ("testpipe.exe" if os.name == "nt" else "testpipe")
+        subprocess.run(["go", "build", "-o", self.program, "./internal/canota/testpipe"],
+                       cwd=COMMON.parent / "gateway-updater", check=True)
+
+    def update(self, device, manifest, images, intercept=lambda topic, data: data):
+        package = self.folder / "test.ota"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+            for slot, image in zip("ab", images):
+                archive.writestr(f"slot_{slot}.bin", image)
+        process = subprocess.Popen([self.program, package], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        with process:
+            try:
+                self.serve(process, device, intercept)
+            finally:
+                process.kill()
+
+    @staticmethod
+    def serve(process, device, intercept):
+        for line in process.stdout:
+            request, *values = line.split(maxsplit=2)
+            reply = b""
+            if request == "send":
+                topic, data = int(values[0]), bytes.fromhex(values[1])
+                device.send(topic, intercept(topic, data))
+            elif request == "receive":
+                reply = device.receive(float(values[0])) or b""
+            elif request == "sleep":
+                device.sleep(float(values[0]))
+            elif request == "done":
+                return
+            else:
+                raise {"error": UpdateError, "rejected": Rejected}[request](line)
+            process.stdin.write(f"{device.monotonic():.9f}s {reply.hex()}\n")
+            process.stdin.flush()
+        raise AssertionError("the uploader stopped")
+
+
 class Device:
     """The microcontroller and the CAN bus. Its clock is simulated, so waiting takes no time."""
 
     def __init__(self, flash, device_type, loss=0.0, seed=0):
-        self.first_topic = can_ota.FIRST_TOPIC_ID[device_type]
+        self.first_topic = FIRST_TOPIC_ID[device_type]
         self.flash = bytearray(flash)
         self.random = random.Random(seed)
         self.loss = loss
@@ -235,6 +288,9 @@ class OtaTests:
 
     @classmethod
     def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.uploader = Uploader(folder.name)
         cls.images = build_test_images(cls.controller)
         cls.bootloader = (cls.controller.build / "bootloader.bin").read_bytes()
         cls.device_type = cls.controller.device_type
@@ -246,8 +302,8 @@ class OtaTests:
     def device(self, flash=None, **options):
         return Device(flash or self.flash(), self.device_type, **options)
 
-    def update(self, device, number, manifest=None):
-        can_ota.Updater(device, device, lambda text: None).update(manifest or self.manifest, self.images[number])
+    def update(self, device, number, manifest=None, **options):
+        self.uploader.update(device, manifest or self.manifest, self.images[number], **options)
 
     def assert_running(self, device, number):
         self.assertEqual(device.starts[-1], number)
@@ -273,7 +329,7 @@ class OtaTests:
 
     def test_returns_when_the_new_firmware_hangs(self):
         device = self.device()
-        with self.assertRaises(can_ota.OtaError):
+        with self.assertRaises(Rejected):
             self.update(device, 3)
         device.sleep(60)
         self.assertEqual(device.starts, [1, 3, 1])
@@ -283,7 +339,7 @@ class OtaTests:
 
     def test_returns_when_the_new_firmware_does_not_communicate(self):
         device = self.device()
-        with self.assertRaises(can_ota.OtaError):
+        with self.assertRaises(Rejected):
             self.update(device, 4)
         device.sleep(120)
         self.assertEqual(device.starts, [1, 4, 1])
@@ -291,23 +347,18 @@ class OtaTests:
 
     def test_returns_when_the_uploader_disappears_before_confirming(self):
         device = self.device()
-        uploader = can_ota.Updater(device, device, lambda text: None)
-        uploader.command = self.stop_at(uploader.command, can_ota.CONFIRM)
+
+        def stop_at_confirm(topic, data):
+            if topic == COMMAND_TOPIC and data[0] == CONFIRM:
+                raise KeyboardInterrupt
+            return data
         with self.assertRaises(KeyboardInterrupt):
-            uploader.update(self.manifest, self.images[2])
+            self.update(device, 2, intercept=stop_at_confirm)
         self.assertEqual(device.starts[-1], 2)
-        with self.assertRaisesRegex(can_ota.OtaError, "not confirmed"):
+        with self.assertRaisesRegex(UpdateError, "not confirmed"):
             self.update(device, 5)
         device.sleep(120)
         self.assert_running(device, 1)
-
-    @staticmethod
-    def stop_at(command, stop):
-        def wrapper(number, *arguments, **options):
-            if number == stop:
-                raise KeyboardInterrupt
-            return command(number, *arguments, **options)
-        return wrapper
 
     def test_survives_a_power_cut_at_any_flash_operation(self):
         reference = self.device()
@@ -331,25 +382,29 @@ class OtaTests:
 
     def test_refuses_a_package_for_another_device(self):
         device = self.device()
-        other = next(number for number in can_ota.DEVICE_TYPES.values() if number != self.device_type)
-        with self.assertRaisesRegex(can_ota.OtaError, "another type"):
+        other = next(number for number in FIRST_TOPIC_ID if number != self.device_type)
+        with self.assertRaisesRegex(UpdateError, "another type"):
             self.update(device, 2, dict(self.manifest, deviceType=other))
         self.assertEqual(device.flash_operations, 0)
 
     def test_refuses_an_image_for_the_wrong_slot(self):
         device = self.device()
-        with self.assertRaisesRegex(can_ota.OtaError, "damaged"):
-            can_ota.Updater(device, device, lambda text: None).update(self.manifest, self.images[2][::-1])
+        with self.assertRaisesRegex(UpdateError, "damaged"):
+            self.uploader.update(device, self.manifest, self.images[2][::-1])
         self.assert_running(device, 1)
 
     def test_refuses_a_damaged_image(self):
         device = self.device()
-        bus = can_ota.Updater(device, device, lambda text: None)
-        image = self.images[2][1]
-        bus.command(can_ota.BEGIN, struct.pack("<BHI", self.device_type, len(image), zlib.crc32(image) ^ 1))
-        bus.send_image(image)
-        with self.assertRaisesRegex(can_ota.OtaError, "damaged"):
-            bus.command(can_ota.END)
+        frames = []
+
+        def damage_one_frame(topic, data):
+            if topic == DATA_TOPIC:
+                frames.append(data)
+                if len(frames) == 100:
+                    return data[:-1] + bytes([data[-1] ^ 1])
+            return data
+        with self.assertRaisesRegex(UpdateError, "damaged"):
+            self.update(device, 2, intercept=damage_one_frame)
         self.assert_running(device, 1)
 
     def test_firmware_flashed_from_the_ide_can_be_updated(self):
@@ -367,7 +422,7 @@ class OtaTests:
             for faulty in (3, 4):
                 with self.subTest(old_trailer=flash is old_trailer, faulty=faulty):
                     device = self.device(flash)
-                    with self.assertRaises(can_ota.OtaError):
+                    with self.assertRaises(Rejected):
                         self.update(device, faulty)
                     device.sleep(200)
                     self.assertEqual(device.starts, [1, faulty, 1])
@@ -381,7 +436,7 @@ class OtaTests:
                 device = self.device(self.flash(with_trailer=with_trailer))
                 # the tried flag of slot B
                 device.damaged = SLOTS["b"] + IMAGE_MAX_SIZE + 16
-                with self.assertRaises(can_ota.OtaError):
+                with self.assertRaises(Rejected):
                     self.update(device, 3)
                 device.sleep(120)
                 self.assertNotIn(3, device.starts)

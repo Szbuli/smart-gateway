@@ -19,7 +19,7 @@ Each controller provides
 
 ## Tests
 
-The tests run the real code in an emulated microcontroller, without a board. `test_ota.py` covers lost frames, faulty firmware and power cuts, and also tests [can_ota.py](../can-ota/can_ota.py), the script that runs on the gateway. Run the tests of both controllers after a change here. GitHub Actions also runs all tests of both controllers in every pull request that changes them, `stm32-common` or `can-ota`.
+The tests run the real code in an emulated microcontroller, without a board. `test_ota.py` covers lost frames, faulty firmware and power cuts, and also tests the [uploader](../gateway-updater/internal/canota) that runs on the gateway, so it needs Go. Run the tests of both controllers after a change here. GitHub Actions also runs all tests of both controllers in every pull request that changes them, `stm32-common` or the uploader.
 
 ```sh
 pip install unicorn

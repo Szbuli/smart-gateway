@@ -8,7 +8,7 @@ From this directory:
 
 ```sh
 python tools/build.py          # release files in build
-pip install unicorn            # once, for the tests
+pip install unicorn            # once, for the tests; test_ota.py also needs Go
 python tests/test_ota.py       # about a minute
 python tests/test_can_send.py
 python tests/test_counters.py
@@ -29,7 +29,7 @@ python tests/test_tamper.py
 ## Keep in mind
 
 - The board watches an alarm system. It does not see its inputs while it restarts, so do not add restarts without a reason.
-- CAN IDs, payload layouts and byte order are a contract with the gateway, described in [can-protocol.md](../../docs/can-protocol.md). `config.csv` of `mqtt-gateway` is the authoritative ID list. Ask before changing any of these. The IDs 300-302 of the update are also in `firmware/can-ota/can_ota.py`, and `mqtt-gateway` ignores them.
+- CAN IDs, payload layouts and byte order are a contract with the gateway, described in [can-protocol.md](../../docs/can-protocol.md). `config.csv` of `mqtt-gateway` is the authoritative ID list. Ask before changing any of these. The IDs 300-302 of the update are also in `deviceTypes` of `firmware/gateway-updater/internal/canota`, and `mqtt-gateway` ignores them.
 - The MQTT topics and the constants in the code use the former name of the board, alarm controller. Do not rename the topics: Home Assistant identifies the entities by them.
 - The device type is 1. The relay controller is 2, and an update package is refused by the other type.
 - The bootloader starts the watchdog, so a task that blocks `watchdogTask` for long restarts the board.

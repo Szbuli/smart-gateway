@@ -8,9 +8,12 @@ The [sensor](../firmware/sensor-controller/README.md) and [relay](../firmware/re
 
 The board needs firmware 1.1.0 or newer that was flashed once with an ST-LINK from the `.hex` file, see *Build and flash* of the [sensor controller](../firmware/sensor-controller/README.md#build-and-flash) or the [relay controller](../firmware/relay-controller/README.md#build-and-flash).
 
-1. Raise the version in `home_config.h` and build the package, for example with `python firmware/sensor-controller/tools/build.py`.
-2. Copy the package to the gateway. For the sensor controller it is `firmware/sensor-controller/build/sensor-controller-<version>.ota`.
-3. Install it on the gateway with [can-ota](../firmware/can-ota/README.md).
+1. Raise the version in `home_config.h` in the pull request that changes the firmware. After the merge, GitHub Actions creates a release with the package.
+2. Set the version under `x-can-firmware` in `firmware/docker-compose.yaml`, in the same pull request or in a later one.
+
+In the night after the merge, [gateway-updater](../firmware/gateway-updater/README.md#can-devices) installs it on every device of that type. It can also install a package by hand, for example to try one that is not released yet.
+
+Anyone with access to the CAN bus can install a firmware, because the packages are not signed.
 
 ## How it works
 
@@ -57,4 +60,4 @@ Numbers are little-endian. The image is sent in blocks of 256 bytes. After each 
 
 A `.ota` file is a zip archive with `manifest.json` (`name`, `version` and the numeric `deviceType`) and the firmware linked for each of the two slots, `slot_a.bin` and `slot_b.bin`. The updater sends the one for the slot that is not running.
 
-To support another type of device, add it to `FIRST_TOPIC_ID` and `DEVICE_TYPES` in [can_ota.py](../firmware/can-ota/can_ota.py).
+To support another type of device, add it to `deviceTypes` in [device.go](../firmware/gateway-updater/internal/canota/device.go).

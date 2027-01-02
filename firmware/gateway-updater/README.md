@@ -1,6 +1,6 @@
 # gateway-updater
 
-Keeps the services of a gateway at the versions in [`docker-compose.yaml`](../docker-compose.yaml) on the `master` branch.
+Keeps the services of a gateway, and the firmware of the devices on its CAN bus, at the versions in [`docker-compose.yaml`](../docker-compose.yaml) on the `master` branch.
 
 ## What it does
 
@@ -19,15 +19,27 @@ It does not try a failed version of the file again, but waits for the next chang
 
 The updater does not update itself, because replacing its own container would interrupt the update.
 
+### CAN devices
+
+If the services are up to date and work, the updater continues with the CAN devices:
+
+1. It listens for the heartbeat of the devices for 70 seconds.
+2. If a device runs another version than the one under `x-can-firmware`, it downloads that version from the [releases](https://github.com/Szbuli/smarthome/releases) and installs it [over CAN](../../docs/can-ota.md), one device after the other. A lower version is installed too.
+3. It watches the new firmware for 20 seconds and then confirms it. Without the confirmation the device returns to the previous version.
+
+The relays of a relay controller switch off when it restarts. Only the ones with [power outage memory](../relay-controller/README.md#state-of-the-relays) switch on again.
+
+If a device rejects a version, the updater does not install that version again on any device of this type on this gateway. An interrupted transfer is tried again the next night. On a gateway without `can0` nothing happens.
+
 ## Home Assistant
 
-The gateway appears as `Updater - <name>` with two entities: whether the updater is online, and the result of the last update:
+The gateway appears as `Updater - <name>` with three entities: whether the updater is online, and the results of the last update of the services (`update`) and of the CAN devices (`can-update`):
 
 | State | Meaning |
 |---|---|
 | `current` | there was nothing to update |
 | `updated` | the new version was installed and works |
-| `rolled back` | the new version failed, and the previous one is running |
+| `rolled back` | the new version of a service failed, and the previous one is running |
 | `failed` | the update could not be done; the `message` attribute has the reason |
 
 ## Install
@@ -45,6 +57,16 @@ sudo docker kill --signal HUP gateway-updater    # update now
 sudo docker logs --tail 50 gateway-updater       # show the last results
 ```
 
+Update a CAN device by hand, or show its version. Its ID is the one in its MQTT topics:
+
+```sh
+sudo docker exec gateway-updater gateway-updater can info relay-controller 5
+sudo docker exec gateway-updater gateway-updater can update relay-controller 5 1.2.0
+sudo docker exec gateway-updater gateway-updater can update relay-controller 5 /gateway/relay-controller-1.3.0.ota
+```
+
+The last one installs a package that you copied to `~/smart-gateway`. Do not interrupt an update, or the device returns to the previous version. The next night the updater installs the version in the compose file again.
+
 To update the updater, set the new version in `docker-compose.updater.yaml` on the Pi, then run:
 
 ```sh
@@ -61,7 +83,7 @@ sudo docker stop gateway-updater
 
 Then change the version in `docker-compose.yaml` and run `sudo docker compose up --detach`. Afterwards, `sudo docker start gateway-updater` turns the updates on again.
 
-To try a rejected version again, delete `docker-compose.rejected`.
+To try a rejected version again, delete `docker-compose.rejected`, or `can-firmware.rejected` for the firmware of the CAN devices.
 
 ## Develop
 

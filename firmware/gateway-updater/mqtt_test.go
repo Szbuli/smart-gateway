@@ -13,6 +13,7 @@ import (
 const (
 	statusTopic = "smarthome/rpi/dev/gateway-updater/status"
 	updateTopic = "smarthome/rpi/dev/gateway-updater/update"
+	deviceTopic = "smarthome/rpi/dev/gateway-updater/can-update"
 )
 
 type fakeBroker struct {
@@ -38,6 +39,7 @@ func newTestClient(online bool) (*mqttClient, *fakeBroker) {
 		client:   broker,
 		settings: Settings{"broker", "8883", "me", "secret", "smarthome/rpi/", "dev"},
 		version:  "1.2.3",
+		last:     map[string][]byte{},
 	}, broker
 }
 
@@ -74,10 +76,11 @@ func TestDiscovery(t *testing.T) {
 	client.publishAll()
 	statusConfig := "homeassistant/binary_sensor/gateway-updater_dev/status/config"
 	updateConfig := "homeassistant/sensor/gateway-updater_dev/update/config"
-	if topics := slices.Sorted(maps.Keys(broker.retained)); !slices.Equal(topics, []string{statusConfig, updateConfig, statusTopic}) {
+	deviceConfig := "homeassistant/sensor/gateway-updater_dev/can-update/config"
+	if topics := slices.Sorted(maps.Keys(broker.retained)); !slices.Equal(topics, []string{statusConfig, deviceConfig, updateConfig, statusTopic}) {
 		t.Fatalf("published %v", topics)
 	}
-	for config, topic := range map[string]string{statusConfig: statusTopic, updateConfig: updateTopic} {
+	for config, topic := range map[string]string{statusConfig: statusTopic, updateConfig: updateTopic, deviceConfig: deviceTopic} {
 		values := broker.json(t, config)
 		if values["unique_id"] != topic || values["state_topic"] != topic {
 			t.Errorf("%s: %v", config, values)
@@ -90,7 +93,7 @@ func TestDiscovery(t *testing.T) {
 
 func TestReport(t *testing.T) {
 	client, broker := newTestClient(true)
-	client.report(Result{StateUpdated, "all changed services work"})
+	client.report(gatewayUpdate, Result{StateUpdated, "all changed services work"})
 	values := broker.json(t, updateTopic)
 	if values["state"] != "updated" || values["message"] != "all changed services work" || values["time"] == "" {
 		t.Errorf("published %v", values)
@@ -99,13 +102,16 @@ func TestReport(t *testing.T) {
 
 func TestReportIsSentAfterReconnect(t *testing.T) {
 	client, broker := newTestClient(false)
-	client.report(Result{StateFailed, "no internet"})
+	client.report(gatewayUpdate, Result{StateFailed, "no internet"})
+	client.report(deviceUpdate, Result{StateCurrent, "nothing to update"})
 	if len(broker.retained) != 0 {
 		t.Errorf("published %v while offline", broker.retained)
 	}
 	client.publishAll()
-	if values := broker.json(t, updateTopic); values["state"] != "failed" {
-		t.Errorf("published %v", values)
+	for topic, state := range map[string]string{updateTopic: "failed", deviceTopic: "current"} {
+		if values := broker.json(t, topic); values["state"] != state {
+			t.Errorf("%s: published %v", topic, values)
+		}
 	}
 }
 

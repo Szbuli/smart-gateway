@@ -4,6 +4,11 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# the firmware of the CAN devices, installed by gateway-updater
+x-can-firmware:
+  sensor-controller: 1.1.4
+  relay-controller: 1.2.0
+
 services:
   resource-monitor:
     container_name: resource-monitor

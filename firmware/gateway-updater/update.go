@@ -72,7 +72,7 @@ func (u *Updater) Run() Result {
 	if err != nil {
 		return failed("cannot read the compose file", err)
 	}
-	latest, err := u.download()
+	latest, err := download(u.URL)
 	if err != nil {
 		return failed("cannot download the compose file", err)
 	}
@@ -226,9 +226,9 @@ func (u *Updater) containers(file string) (map[string]string, error) {
 	return ids, nil
 }
 
-func (u *Updater) download() ([]byte, error) {
+func download(url string) ([]byte, error) {
 	client := http.Client{Timeout: time.Minute}
-	response, err := client.Get(u.URL)
+	response, err := client.Get(url)
 	if err != nil {
 		return nil, err
 	}
