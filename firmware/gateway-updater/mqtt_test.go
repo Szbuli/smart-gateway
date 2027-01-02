@@ -14,6 +14,7 @@ const (
 	statusTopic = "smarthome/rpi/dev/gateway-updater/status"
 	updateTopic = "smarthome/rpi/dev/gateway-updater/update"
 	deviceTopic = "smarthome/rpi/dev/gateway-updater/can-update"
+	selfTopic   = "smarthome/rpi/dev/gateway-updater/self-update"
 )
 
 type fakeBroker struct {
@@ -77,10 +78,11 @@ func TestDiscovery(t *testing.T) {
 	statusConfig := "homeassistant/binary_sensor/gateway-updater_dev/status/config"
 	updateConfig := "homeassistant/sensor/gateway-updater_dev/update/config"
 	deviceConfig := "homeassistant/sensor/gateway-updater_dev/can-update/config"
-	if topics := slices.Sorted(maps.Keys(broker.retained)); !slices.Equal(topics, []string{statusConfig, deviceConfig, updateConfig, statusTopic}) {
+	selfConfig := "homeassistant/sensor/gateway-updater_dev/self-update/config"
+	if topics := slices.Sorted(maps.Keys(broker.retained)); !slices.Equal(topics, []string{statusConfig, deviceConfig, selfConfig, updateConfig, statusTopic}) {
 		t.Fatalf("published %v", topics)
 	}
-	for config, topic := range map[string]string{statusConfig: statusTopic, updateConfig: updateTopic, deviceConfig: deviceTopic} {
+	for config, topic := range map[string]string{statusConfig: statusTopic, updateConfig: updateTopic, deviceConfig: deviceTopic, selfConfig: selfTopic} {
 		values := broker.json(t, config)
 		if values["unique_id"] != topic || values["state_topic"] != topic {
 			t.Errorf("%s: %v", config, values)
@@ -112,6 +114,16 @@ func TestReportIsSentAfterReconnect(t *testing.T) {
 		if values := broker.json(t, topic); values["state"] != state {
 			t.Errorf("%s: published %v", topic, values)
 		}
+	}
+}
+
+func TestForgottenReportIsNotSentAgain(t *testing.T) {
+	client, broker := newTestClient(false)
+	client.report(selfUpdate, Result{StateCurrent, "nothing to update"})
+	client.forget(selfUpdate)
+	client.publishAll()
+	if _, found := broker.retained[selfTopic]; found {
+		t.Error("the old result would overwrite the one of the helper")
 	}
 }
 

@@ -17,7 +17,16 @@ Other images on the gateway are not removed, for example those of versions that 
 
 It does not try a failed version of the file again, but waits for the next change.
 
-The updater does not update itself, because replacing its own container would interrupt the update.
+### The updater itself
+
+At the end it compares `docker-compose.updater.yaml` with the one on `master`. If it changed, the updater downloads the new image and starts a helper container, `gateway-updater-helper`, because it stops when its own container is replaced. The helper runs the old version of the updater and
+
+1. replaces the updater
+2. waits until the new version has run for three minutes without a restart and is connected to the broker
+3. starts the previous version again if it does not work
+4. removes itself
+
+After a power cut the helper continues where it was. The replaced image is removed the next night.
 
 ### CAN devices
 
@@ -33,13 +42,13 @@ If a device rejects a version, the updater does not install that version again o
 
 ## Home Assistant
 
-The gateway appears as `Updater - <name>` with three entities: whether the updater is online, and the results of the last update of the services (`update`) and of the CAN devices (`can-update`):
+The gateway appears as `Updater - <name>` with four entities: whether the updater is online, and the results of the last update of the services (`update`), of the CAN devices (`can-update`) and of the updater itself (`self-update`):
 
 | State | Meaning |
 |---|---|
 | `current` | there was nothing to update |
 | `updated` | the new version was installed and works |
-| `rolled back` | the new version of a service failed, and the previous one is running |
+| `rolled back` | the new version of a service or of the updater failed, and the previous one is running |
 | `failed` | the update could not be done; the `message` attribute has the reason |
 
 ## Install
@@ -67,7 +76,7 @@ sudo docker exec gateway-updater gateway-updater can update relay-controller 5 /
 
 The last one installs a package that you copied to `~/smart-gateway`. Do not interrupt an update, or the device returns to the previous version. The next night the updater installs the version in the compose file again.
 
-To update the updater, copy `docker-compose.updater.yaml` of `master` to `~/smart-gateway` on the Pi, then run:
+If the updater does not run, or is older than 1.4.0, which cannot update itself, copy `docker-compose.updater.yaml` of `master` to `~/smart-gateway` on the Pi, then run:
 
 ```sh
 sudo docker compose -f docker-compose.updater.yaml up --detach
@@ -83,7 +92,7 @@ sudo docker stop gateway-updater
 
 Then change the version in `docker-compose.yaml` and run `sudo docker compose up --detach`. Afterwards, `sudo docker start gateway-updater` turns the updates on again.
 
-To try a rejected version again, delete `docker-compose.rejected`, or `can-firmware.rejected` for the firmware of the CAN devices.
+To try a rejected version again, delete `docker-compose.rejected`, `docker-compose.updater.rejected` for the updater, or `can-firmware.rejected` for the firmware of the CAN devices.
 
 ## Develop
 

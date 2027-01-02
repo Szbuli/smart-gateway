@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/compose.yml
+      - firmware/docker-compose.updater.yaml
       - firmware/docker-compose.yaml
       - firmware/.env.example
 
@@ -16,12 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the compose file and its images
+      - name: Check the compose files and their images
         working-directory: firmware
         run: |
           cp .env.example .env
           docker compose config --quiet
-          for image in $(docker compose config --images); do
+          docker compose --file docker-compose.updater.yaml config --quiet
+          for image in $(docker compose config --images; docker compose --file docker-compose.updater.yaml config --images); do
             service="$(basename "${image%:*}")"
             if [ "$image" = "szbuli/$service:$(cat "$service/VERSION" 2> /dev/null | tr -d "\r\n")" ]; then
               echo "$image: version in this repository"

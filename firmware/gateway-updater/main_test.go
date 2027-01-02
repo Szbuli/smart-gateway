@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -19,6 +22,7 @@ func newServiceDir(t *testing.T) string {
 	for file, content := range map[string]string{
 		".env":                          "",
 		currentFile:                     "old",
+		updaterFiles.current:            "old",
 		"resource-monitor/settings.ini": "[mqtt]\nhost = 127.0.0.1\nport = 1\nbaseTopic = test/\n[rpi]\ndeviceName = dev\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
@@ -29,27 +33,40 @@ func newServiceDir(t *testing.T) string {
 }
 
 func TestSignals(t *testing.T) {
+	var updated atomic.Bool
 	dir := newServiceDir(t)
-	installFakeDocker(t, mountsOf(t, dir))
-	downloads := make(chan struct{}, 10)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		downloads <- struct{}{}
+	calls := installFakeDocker(t, mountsOf(t, dir))
+	downloads := make(chan string, 10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		downloads <- r.URL.Path
+		if r.URL.Path == "/docker-compose.updater.yaml" && updated.Load() {
+			w.Write([]byte("new"))
+			return
+		}
 		w.Write([]byte("old"))
 	}))
 	defer server.Close()
-	t.Setenv("COMPOSE_URL", server.URL)
+	t.Setenv("SOURCE_URL", server.URL)
 
-	signals := make(chan os.Signal, 1)
+	signals := make(chan os.Signal)
 	stopped := make(chan error, 1)
 	go func() { stopped <- serve(dir, signals) }()
 
-	signals <- syscall.SIGHUP
-	select {
-	case <-downloads:
-	case err := <-stopped:
-		t.Fatalf("stopped after SIGHUP: %v", err)
-	case <-time.After(20 * time.Second):
-		t.Fatal("SIGHUP did not start an update")
+	for _, update := range []bool{false, true} {
+		updated.Store(update)
+		signals <- syscall.SIGHUP
+		for _, expected := range []string{"/docker-compose.yaml", "/docker-compose.updater.yaml"} {
+			select {
+			case file := <-downloads:
+				if file != expected {
+					t.Errorf("downloaded %s, expected %s", file, expected)
+				}
+			case err := <-stopped:
+				t.Fatalf("stopped after SIGHUP: %v", err)
+			case <-time.After(20 * time.Second):
+				t.Fatal("SIGHUP did not start an update")
+			}
+		}
 	}
 
 	signals <- syscall.SIGTERM
@@ -60,6 +77,10 @@ func TestSignals(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("SIGTERM did not stop the updater")
+	}
+	content, _ := os.ReadFile(calls)
+	if helpers := strings.Count(string(content), "run --detach --name gateway-updater-helper"); helpers != 1 {
+		t.Errorf("started the helper %d times:\n%s", helpers, content)
 	}
 }
 
@@ -81,6 +102,14 @@ func TestServiceDoesNotStart(t *testing.T) {
 			t.Error("expected an error")
 		}
 	})
+}
+
+func TestUnknownCommand(t *testing.T) {
+	for _, args := range [][]string{{"replace"}, {"can"}} {
+		if err := runCommand(t.TempDir(), args); !errors.Is(err, errUsage) {
+			t.Errorf("%v: error is %v", args, err)
+		}
+	}
 }
 
 func TestEnvironment(t *testing.T) {
