@@ -2,6 +2,7 @@ package routing
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -15,6 +16,7 @@ func TestValuesFromCAN(t *testing.T) {
 		{"uint8ToOnOff", []byte{7}, "ON"},
 		{"uint8ToNumber", []byte{200}, "200"},
 		{"uint16ToNumber", []byte{1, 2}, "258"},
+		{"uint16BigEndianToNumber", []byte{1, 2}, "258"},
 		{"uint64ToNumber", []byte{0, 0, 0, 0, 0, 0, 1, 2}, "258"},
 	} {
 		got, err := Route{Converter: test.converter}.ToMQTT(test.data)
@@ -33,6 +35,7 @@ func TestValuesToCAN(t *testing.T) {
 		{"uint8ToOnOff", "OFF", []byte{0}},
 		{"uint8ToNumber", "200", []byte{200}},
 		{"uint16ToNumber", "258", []byte{2, 1}},
+		{"uint16BigEndianToNumber", "258", []byte{1, 2}},
 		{"uint64ToNumber", "258", []byte{0, 0, 0, 0, 0, 0, 1, 2}},
 	} {
 		got, err := Route{Converter: test.converter}.ToCAN(test.payload)
@@ -43,13 +46,29 @@ func TestValuesToCAN(t *testing.T) {
 }
 
 func TestInvalidValuesAreRejected(t *testing.T) {
-	for _, converter := range []string{"uint8ToOnOff", "uint8ToNumber", "uint16ToNumber", "uint64ToNumber", heartbeat, ignore} {
+	for _, converter := range []string{"uint8ToOnOff", "uint8ToNumber", "uint16ToNumber", "uint16BigEndianToNumber",
+		"uint64ToNumber", heartbeat, ignore} {
 		route := Route{Converter: converter}
 		if value, err := route.ToMQTT(nil); err == nil {
 			t.Errorf("%s: got %q from an empty message", converter, value)
 		}
 		if data, err := route.ToCAN("x"); err == nil {
 			t.Errorf("%s: got %v from an invalid payload", converter, data)
+		}
+	}
+}
+
+func TestHighestNumberCanBeSent(t *testing.T) {
+	for name, converter := range converters {
+		if converter.max == 0 {
+			continue
+		}
+		route := Route{Converter: name}
+		if data, err := route.ToCAN(strconv.FormatInt(route.MaxNumber(), 10)); err != nil || len(data) != converter.size {
+			t.Errorf("%s: got %v, %v", name, data, err)
+		}
+		if data, err := route.ToCAN(strconv.FormatUint(uint64(route.MaxNumber())+1, 10)); err == nil {
+			t.Errorf("%s: a higher number was sent as %v", name, data)
 		}
 	}
 }

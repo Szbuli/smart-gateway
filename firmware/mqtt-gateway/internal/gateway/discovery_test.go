@@ -49,7 +49,8 @@ func TestCounterValueIsNotRetained(t *testing.T) {
 	message := mqtt.only(t)
 	config := discovery(t, message)
 	if message.topic != discoveryTopic+"counter_value_200/config" || !message.retain ||
-		config["command_topic"] != sensorTopic+"set_count" || config["retain"] != false {
+		config["command_topic"] != sensorTopic+"set_count" || config["retain"] != false ||
+		config["max"] != float64(math.MaxInt64) {
 		t.Errorf("got %s %s", message.topic, message.payload)
 	}
 }
@@ -63,7 +64,7 @@ func TestSensorTypeIsRetained(t *testing.T) {
 	if message.topic != discoveryTopic+"sensor_type_30/config" ||
 		config["unique_id"] != sensorTopic+"config" ||
 		config["retain"] != true ||
-		config["max"] != float64(math.MaxInt64) ||
+		config["max"] != 255.0 ||
 		config["availability_topic"] != "smarthome/alarm_controller/101/status" ||
 		device["name"] != "Sensor controller - 101" ||
 		device["sw_version"] != "1.2.3" ||
@@ -83,24 +84,31 @@ func TestRemovedEntityIsDeletedFromTheBroker(t *testing.T) {
 
 func TestDiscoveryOfEachEntityType(t *testing.T) {
 	gateway, mqtt := newTestGateway(t)
-	const state = "smarthome/alarm_controller/101/sensor/1/state"
+	const (
+		state   = "smarthome/alarm_controller/101/sensor/1/state"
+		relay   = "smarthome/relay_controller/101/relay/5/"
+		autoOff = relay + "auto_off"
+	)
 	for _, test := range []struct {
-		topicID uint16
-		topic   string
-		want    map[string]any
+		topicID  uint16
+		entityID uint16
+		uniqueID string
+		topic    string
+		want     map[string]any
 	}{
-		{50, "homeassistant/binary_sensor/alarm_controller_101/sensor_15/config", map[string]any{"state_topic": state}},
-		{51, "homeassistant/binary_sensor/alarm_controller_101/status/config", map[string]any{"state_topic": state,
+		{50, 15, state, "homeassistant/binary_sensor/alarm_controller_101/sensor_15/config", map[string]any{"state_topic": state}},
+		{51, 15, state, "homeassistant/binary_sensor/alarm_controller_101/status/config", map[string]any{"state_topic": state,
 			"device_class": "connectivity", "payload_on": "online", "payload_off": "offline"}},
-		{52, "homeassistant/number/alarm_controller_101/sensor_type_15/config", map[string]any{"state_topic": state,
-			"command_topic": state, "mode": "box", "retain": false, "min": 0.0, "max": float64(math.MaxInt64)}},
-		{70, "homeassistant/sensor/alarm_controller_101/sensor_15/config", map[string]any{"state_topic": state}},
-		{122, "homeassistant/switch/relay_controller_101/relay_15/config", map[string]any{"command_topic": state}},
+		{124, 155, autoOff, "homeassistant/number/relay_controller_101/auto_off_155/config", map[string]any{"state_topic": autoOff,
+			"command_topic": autoOff, "mode": "box", "retain": true, "min": 0.0, "max": 65535.0}},
+		{70, 15, state, "homeassistant/sensor/alarm_controller_101/sensor_15/config", map[string]any{"state_topic": state}},
+		{122, 105, relay + "set", "homeassistant/switch/relay_controller_101/relay_105/config", map[string]any{
+			"state_topic": relay + "state", "command_topic": relay + "set"}},
 	} {
-		receive(gateway, test.topicID, discoveryData(version{1, 2, 3}, unknownDeviceType, 15)...)
+		receive(gateway, test.topicID, discoveryData(version{1, 2, 3}, unknownDeviceType, test.entityID)...)
 		message := mqtt.only(t)
-		test.want["unique_id"] = state
-		test.want["name"] = state
+		test.want["unique_id"] = test.uniqueID
+		test.want["name"] = test.uniqueID
 		test.want["platform"] = "mqtt"
 		test.want["device"] = map[string]any{"identifiers": "101", "name": "Unknown device - 101",
 			"model": "Unknown device", "sw_version": "1.2.3", "via_device": "Mqtt gateway - dev"}

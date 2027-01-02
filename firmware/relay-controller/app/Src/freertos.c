@@ -237,6 +237,10 @@ void StartInitTask(void const * argument)
 
 	if (homeConfig.deviceId == 0x0000 || homeConfig.deviceId == 0xFFFF) {
 		homeConfig.listenForDeviceIdMode = 1;
+	} else if (startRelays() != HAL_OK) {
+		home_error(EEPROM_FAILED);
+		osDelay(1000);
+		HAL_NVIC_SystemReset();
 	}
 
 	if (initCan(CAN_SEND_QUEUEHandle, CAN_RECEIVE_QUEUEHandle) != HAL_OK) {
@@ -289,6 +293,7 @@ void StartHeartbeatTask(void const * argument)
 		}
 		if (canBusRecovered()) {
 			publishConfigForAutoDiscovery();
+			requestRelayReport();
 		}
 	}
   /* USER CODE END StartHeartbeatTask */
@@ -300,6 +305,7 @@ void StartWatchdogTask(void const *argument) {
 	for (;;) {
 		// the bootloader started the watchdog
 		IWDG->KR = 0xAAAA;
+		checkRelays();
 		if (otaTrialExpired(HAL_GetTick())) {
 			otaRestart();
 		}

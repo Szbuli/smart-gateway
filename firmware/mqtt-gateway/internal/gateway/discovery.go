@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"math"
 	"strconv"
+	"strings"
 
 	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/can"
 	"github.com/Szbuli/smart-gateway/firmware/mqtt-gateway/internal/config"
@@ -112,7 +112,7 @@ func (g *Gateway) publishDiscovery(route routing.Route, entityType string, messa
 		return nil
 	}
 
-	entity := newEntityOfType(entityType, state.TopicFor(message.DeviceID), state.Retain, g.canDevice(message.DeviceID, request))
+	entity := newEntityOfType(entityType, *state, message.DeviceID, g.canDevice(message.DeviceID, request))
 	if request.hasAvailability {
 		availability := g.Routes.ByID(request.availabilityTopicID)
 		if availability == nil {
@@ -124,11 +124,13 @@ func (g *Gateway) publishDiscovery(route routing.Route, entityType string, messa
 	return nil
 }
 
-func newEntityOfType(entityType, topic string, retainCommands bool, device haDevice) haEntity {
+func newEntityOfType(entityType string, route routing.Route, deviceID uint16, device haDevice) haEntity {
+	topic := route.TopicFor(deviceID)
 	entity := newEntity(topic, device)
 	switch entityType {
 	case routing.SwitchEntity:
 		entity.CommandTopic = topic
+		entity.StateTopic = strings.TrimSuffix(topic, "/set") + "/state"
 	case routing.BinarySensorEntity, routing.SensorEntity:
 		entity.StateTopic = topic
 	case routing.ConnectivityEntity:
@@ -137,7 +139,7 @@ func newEntityOfType(entityType, topic string, retainCommands bool, device haDev
 	case routing.NumberEntity:
 		entity.CommandTopic = topic
 		entity.StateTopic = topic
-		entity.numberOptions = &numberOptions{Mode: "box", Retain: retainCommands, Max: math.MaxInt64}
+		entity.numberOptions = &numberOptions{Mode: "box", Retain: route.Retain, Max: route.MaxNumber()}
 	}
 	return entity
 }

@@ -63,6 +63,9 @@ void factoryReset() {
 	writeByteEEPROM(ADDRESS_DEVICE_ID_PART_1, 0xFF);
 	writeByteEEPROM(ADDRESS_TAMPER, 0);
 	writeByteEEPROM(ADDRESS_HEARTBEAT, 1);
+	for (uint8_t i = 0; i < RELAY_COUNT * RELAY_SETTINGS_SIZE; i++) {
+		writeByteEEPROM(ADDRESS_RELAYS + i, 0);
+	}
 }
 
 static void saveSetting(uint16_t address, uint8_t value) {

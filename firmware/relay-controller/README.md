@@ -13,6 +13,9 @@ flowchart LR
 ## Features
 
 - 5 relays with changeover contacts
+- Reports the real state of the relays
+- Optional time limit for each relay, kept by the board itself
+- Optional power outage memory for each relay
 - Home Assistant discovery
 - Tamper switch input
 - All settings are changed over MQTT and stored on the board
@@ -66,9 +69,13 @@ Close the `CAN TERM` jumper (JP2) only on a board at the end of the bus. It conn
 
 ## State of the relays
 
-All relays are off after every start of the board: after a power cut, a firmware update, a factory reset, and also after a change of a setting, because the board restarts to apply it. The board ignores a value that is already set.
+The board reports the state of a relay after every command and every change, and the state of all relays after its start and every minute. Home Assistant shows this state, not the last command.
 
-The board does not report the state of the relays. Home Assistant shows the last command that it sent, so after a restart of the board a relay can be off while Home Assistant shows it as on. Send the command again in this case, for example from an automation that runs when `status` changes to `online`.
+**Time limit:** with `auto_off` the board switches off the relay by itself, even if the gateway, the network or Home Assistant does not work. The time starts again with every `ON` command. Home Assistant shows the limit as a number. Examples: 2 seconds for the button input of a gate, 1800 for a valve of the irrigation.
+
+**Power outage memory:** all relays are off after a start of the board: after a power cut, a firmware update, and a change of `tamper/config` or `heartbeat/config`, because the board restarts to apply it. A relay whose `power_outage_memory` is `ON` returns to its last state instead. A time limit starts again in this case. Do not switch it on for a gate or a valve.
+
+The board stores both settings and applies them without a restart.
 
 ## MQTT topics
 
@@ -77,6 +84,9 @@ All topics start with `smarthome/relay_controller/<device ID>/`.
 | Topic | Direction | Payload |
 |---|---|---|
 | `relay/<1-5>/set` | to the board | `ON` or `OFF` |
+| `relay/<1-5>/state` | from the board | `ON` or `OFF`, the real state |
+| `relay/<1-5>/auto_off` | to the board | time limit in seconds, at most 65534; 0 means no limit, which is the default |
+| `relay/<1-5>/power_outage_memory` | to the board | `ON` or `OFF`, default `OFF` |
 | `status` | from the board | `online` or `offline`, from the heartbeat that the board sends every 30 seconds |
 | `tamper` | from the board | `1` if the box is open, `0` if it is closed, on change and every minute. Only if `tamper/config` is `ON`. The switch must be closed while the box is closed. |
 | `tamper/config` | to the board | `ON` or `OFF`, default `OFF` |
@@ -125,7 +135,7 @@ CubeMX overwrites `cmake/stm32cubemx/CMakeLists.txt`, which lists the generated 
 | File in `Src` | Purpose |
 |---|---|
 | `freertos.c` | FreeRTOS tasks and the startup sequence |
-| `relay/relay.c` | switches the relays |
+| `relay/relay.c` | switches the relays and reports their state, time limit, power outage memory |
 | `tamper/tamper.c` | tamper switch |
 | `CAN/can_support.c` | sends and receives CAN messages |
 | `config/home_config.c` | settings, factory reset |

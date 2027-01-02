@@ -57,12 +57,13 @@ Each row maps one CAN topic ID to one MQTT topic.
 | `uint8ToOnOff` | 1 byte, 0 or non-zero | `OFF` or `ON` |
 | `uint8ToNumber` | 1 byte | decimal number up to 255 |
 | `uint16ToNumber` | 2 bytes; big-endian from the devices, little-endian to them | decimal number up to 65535 |
+| `uint16BigEndianToNumber` | 2 bytes, big-endian | decimal number up to 65535 |
 | `uint64ToNumber` | 8 bytes, big-endian | decimal number |
 | `heartbeat` | ignored | `online`; `offline` after about 70 seconds of silence |
 | `config/<type>` | device description | Home Assistant discovery JSON |
 | `ignore` | ignored | none, `mqtt-topic` is empty; for messages that are not for the gateway, such as those of the [firmware update](../../docs/can-ota.md#protocol) |
 
-`<type>` is one of `switch`, `binary_sensor`, `connectivity_status`, `sensor` or `number`. The first four converters work in both directions; `heartbeat` and `config/<type>` only from CAN to MQTT.
+`<type>` is one of `switch`, `binary_sensor`, `connectivity_status`, `sensor` or `number`. The topic of a `switch` ends with `/set`, and the device reports the real state on the same topic with `/state` at the end. The first five converters work in both directions; `heartbeat` and `config/<type>` only from CAN to MQTT.
 
 ### deviceTypes.json
 
