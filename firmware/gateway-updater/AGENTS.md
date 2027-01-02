@@ -10,7 +10,7 @@ go vet ./...
 go test ./...
 ```
 
-`tests/e2e.sh <image>` tests the image with a real Docker and MQTT broker. It creates containers named `gateway-updater`, `broker`, `web`, `house-service` and `house-can`, so do not run it on a gateway.
+`tests/e2e.sh <image>` tests the image with a real Docker and MQTT broker, started with `docker-compose.updater.yaml`. It creates containers named `gateway-updater`, `broker`, `web`, `house-service` and `house-can`, so do not run it on a gateway.
 
 ## Structure
 

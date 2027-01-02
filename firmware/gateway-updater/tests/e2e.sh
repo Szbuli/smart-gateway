@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 image="$1"
+updater_file="$(cd "$(dirname "$0")/../.." && pwd)/docker-compose.updater.yaml"
 work="$(mktemp -d)"
 gateway="$work/house"
 chmod 755 "$work"
@@ -8,7 +9,7 @@ chmod 755 "$work"
 cleanup() {
   docker logs gateway-updater 2>&1 | tail -60
   docker rm --force gateway-updater broker web house-service house-can > /dev/null 2>&1 || true
-  docker network rm e2e house_default > /dev/null 2>&1 || true
+  docker network rm house_default > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -39,7 +40,7 @@ works="grep -q deviceName /settings.ini && sleep 3600"
 
 mkdir -p "$gateway/resource-monitor" "$work/www" "$work/broker"
 echo "COMPOSE_PROFILES=can" > "$gateway/.env"
-printf '[mqtt]\nhost = broker\nport = 8883\nusername = user\npassword = secret\nbaseTopic = test/\n[rpi]\ndeviceName = house\n' > "$gateway/resource-monitor/settings.ini"
+printf '[mqtt]\nhost = localhost\nport = 8883\nusername = user\npassword = secret\nbaseTopic = test/\n[rpi]\ndeviceName = house\n' > "$gateway/resource-monitor/settings.ini"
 compose v1 "$works" 1.36 | tee "$gateway/docker-compose.yaml" > "$work/www/docker-compose.yaml"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=broker -addext subjectAltName=DNS:broker,DNS:localhost \
@@ -47,13 +48,21 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=broker -addext subje
 chmod 644 "$work"/broker/*
 printf 'listener 8883\ncertfile /mosquitto/config/cert.pem\nkeyfile /mosquitto/config/key.pem\nallow_anonymous true\n' > "$work/broker/mosquitto.conf"
 
-docker network create e2e > /dev/null
-docker run --detach --name broker --network e2e -v "$work/broker:/mosquitto/config:ro" eclipse-mosquitto:2 > /dev/null
-docker run --detach --name web --network e2e -v "$work/www:/www:ro" busybox:1.37 httpd -f -h /www > /dev/null
+docker run --detach --name broker --publish 127.0.0.1:8883:8883 -v "$work/broker:/mosquitto/config:ro" eclipse-mosquitto:2 > /dev/null
+docker run --detach --name web --publish 127.0.0.1:8080:80 -v "$work/www:/www:ro" busybox:1.37 httpd -f -h /www > /dev/null
 (cd "$gateway" && docker compose up --detach)
-docker run --detach --name gateway-updater --network e2e -v "$gateway:/gateway" -v /var/run/docker.sock:/var/run/docker.sock \
-  -v "$work/broker/cert.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem -e CHECK_TIME=10s \
-  -e COMPOSE_URL=http://web/docker-compose.yaml "$image" > /dev/null
+cat > "$work/updater.test.yaml" << F
+services:
+  gateway-updater:
+    image: $image
+    environment:
+      - SSL_CERT_FILE=/ca.pem
+      - CHECK_TIME=10s
+      - COMPOSE_URL=http://localhost:8080/docker-compose.yaml
+    volumes:
+      - $work/broker/cert.pem:/ca.pem:ro
+F
+docker compose --project-directory "$gateway" --file "$updater_file" --file "$work/updater.test.yaml" up --detach
 
 wait_for() {
   local seconds="$1"; shift
