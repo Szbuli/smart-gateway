@@ -1,0 +1,112 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Budapest",
+  "schedule": ["* * 1-7 * 0,6"],
+  "minimumReleaseAge": "7 days",
+  "prHourlyLimit": 0,
+  "rebaseWhen": "behind-base-branch",
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "vulnerabilityAlerts": {
+    "commitMessageTopic": "{{{depName}}}",
+    "commitMessageExtra": "to {{{newVersion}}}"
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Python packages that a workflow installs",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
+      "matchStrings": ["pip install (?<depName>[a-z0-9-]+)==(?<currentValue>\\S+)"],
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A merged update of a service is released and installed, so it raises the version",
+      "matchFileNames": ["firmware/mqtt-gateway/**"],
+      "groupName": "mqtt-gateway",
+      "commitMessageTopic": "the dependencies of mqtt-gateway",
+      "commitMessageExtra": "{{#if isMajor}}(major){{/if}}",
+      "group": {
+        "commitMessageTopic": "the dependencies of mqtt-gateway",
+        "commitMessageExtra": ""
+      },
+      "bumpVersions": [
+        {
+          "filePatterns": ["firmware/mqtt-gateway/VERSION"],
+          "matchStrings": ["^(?<version>\\S+)"],
+          "bumpType": "patch"
+        },
+        {
+          "filePatterns": ["firmware/docker-compose.yaml"],
+          "matchStrings": ["szbuli/mqtt-gateway:(?<version>\\S+)"],
+          "bumpType": "patch"
+        }
+      ]
+    },
+    {
+      "matchFileNames": ["firmware/resource-monitor/**"],
+      "groupName": "resource-monitor",
+      "commitMessageTopic": "the dependencies of resource-monitor",
+      "commitMessageExtra": "{{#if isMajor}}(major){{/if}}",
+      "group": {
+        "commitMessageTopic": "the dependencies of resource-monitor",
+        "commitMessageExtra": ""
+      },
+      "bumpVersions": [
+        {
+          "filePatterns": ["firmware/resource-monitor/VERSION"],
+          "matchStrings": ["^(?<version>\\S+)"],
+          "bumpType": "patch"
+        },
+        {
+          "filePatterns": ["firmware/docker-compose.yaml"],
+          "matchStrings": ["szbuli/resource-monitor:(?<version>\\S+)"],
+          "bumpType": "patch"
+        }
+      ]
+    },
+    {
+      "matchFileNames": ["firmware/gateway-updater/**"],
+      "groupName": "gateway-updater",
+      "commitMessageTopic": "the dependencies of gateway-updater",
+      "commitMessageExtra": "{{#if isMajor}}(major){{/if}}",
+      "group": {
+        "commitMessageTopic": "the dependencies of gateway-updater",
+        "commitMessageExtra": ""
+      },
+      "bumpVersions": [
+        {
+          "filePatterns": ["firmware/gateway-updater/VERSION"],
+          "matchStrings": ["^(?<version>\\S+)"],
+          "bumpType": "patch"
+        },
+        {
+          "filePatterns": ["firmware/docker-compose.updater.yaml"],
+          "matchStrings": ["szbuli/gateway-updater:(?<version>\\S+)"],
+          "bumpType": "patch"
+        }
+      ]
+    },
+    {
+      "description": "Newer clients refuse the older Docker versions of the gateways",
+      "matchPackageNames": ["docker"],
+      "matchManagers": ["dockerfile"],
+      "allowedVersions": "<29"
+    },
+    {
+      "description": "The images of this repository are raised together with VERSION",
+      "matchPackageNames": ["szbuli/**"],
+      "enabled": false
+    },
+    {
+      "matchFileNames": [".github/workflows/**"],
+      "groupName": "the workflows",
+      "separateMajorMinor": false
+    },
+    {
+      "matchDatasources": ["github-runners"],
+      "groupName": "Ubuntu in the workflows"
+    }
+  ]
+}
