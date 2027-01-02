@@ -1,10 +1,13 @@
 package canota
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func testInterface(t *testing.T) string {
@@ -26,9 +29,21 @@ func openTestBus(t *testing.T, device Device) *socketBus {
 	return bus
 }
 
-// sender has the topic ID at the place of the first topic of the device, so Send(0, ...) uses it.
+// sender sends frames that the other programs of this computer receive, like those of a device. It has the topic ID at the place of the first topic of the device, so Send(0, ...) uses it.
 func sender(t *testing.T, topic, id uint16) *socketBus {
+	t.Helper()
 	bus := openTestBus(t, Device{DeviceType{firstTopic: topic}, id})
+	connection, err := bus.file.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var optionErr error
+	err = connection.Control(func(fd uintptr) {
+		optionErr = unix.SetsockoptInt(int(fd), unix.SOL_CAN_RAW, unix.CAN_RAW_LOOPBACK, 1)
+	})
+	if err := errors.Join(err, optionErr); err != nil {
+		t.Fatal(err)
+	}
 	return bus
 }
 
@@ -58,12 +73,27 @@ func TestBus(t *testing.T) {
 	}
 }
 
+func TestOtherProgramsDoNotSeeTheUpdate(t *testing.T) {
+	relay := Device{deviceTypes[1], 5}
+	listener, bus := openTestBus(t, relay), openTestBus(t, relay)
+	if err := bus.Send(replyTopic, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := listener.Receive(200 * time.Millisecond); data != nil || err != nil {
+		t.Errorf("got % X, %v", data, err)
+	}
+}
+
 func TestFindDevices(t *testing.T) {
 	name := testInterface(t)
+	var senders []*socketBus
+	for _, frame := range []struct{ topic, id uint16 }{{119, 65534}, {47, 5}, {119, 5}, {47, 5}, {118, 7}, {131, 8}, {1071, 9}} {
+		senders = append(senders, sender(t, frame.topic, frame.id))
+	}
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		for _, frame := range []struct{ topic, id uint16 }{{119, 65534}, {47, 5}, {119, 5}, {47, 5}, {118, 7}, {131, 8}, {1071, 9}} {
-			sender(t, frame.topic, frame.id).Send(0, nil)
+		for _, bus := range senders {
+			bus.Send(0, nil)
 		}
 	}()
 	devices, err := FindDevices(name, time.Second)
