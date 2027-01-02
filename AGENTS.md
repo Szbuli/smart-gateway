@@ -26,7 +26,7 @@ The firmware of the CAN devices has its version in `home_config.h`. Merging a ne
 
 `firmware/<service>/VERSION` is the only source of a service's version: the image tag, the git tag and the version in Home Assistant all come from it. `firmware/docker-compose.yaml` is separate. It holds the released version that the gateways should run, and `gateway-updater` installs every change of it on `master` the next night.
 
-Raise `VERSION` in every pull request that changes what is in the image. Merging it to `master` publishes the image. The compose file can change in the same pull request, because the gateways install it only at night, when the image is already published.
+Raise `VERSION` in every pull request that changes what is in the image. Merging it to `master` publishes the image. The compose file can change in the same pull request, because the gateways install it only at night, when the image is already published. Renovate raises both in its own pull requests; a new service needs its own rule in `.github/renovate.json`.
 
 ## Boundaries
 
