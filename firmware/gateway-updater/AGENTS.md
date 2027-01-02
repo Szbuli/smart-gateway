@@ -1,6 +1,6 @@
 # gateway-updater
 
-Go service that installs the compose file of `master` on a gateway. Usage is in [README.md](README.md); shared conventions are in the [root AGENTS.md](../../AGENTS.md).
+Go service that installs the compose file of `master` on a gateway, and the firmware of the CAN devices. Usage is in [README.md](README.md); shared conventions are in the [root AGENTS.md](../../AGENTS.md).
 
 ## Commands
 
@@ -17,6 +17,8 @@ go test ./...
 - `main.go`: schedule and signals. SIGHUP starts an update.
 - `update.go`: the update itself, including check and rollback. It uses Docker through the `Docker` interface, which `update_test.go` replaces with a fake.
 - `docker.go`: runs the `docker` command line client
+- `devices.go`: the update of the CAN devices. `command.go` does the same by hand.
+- `internal/canota`: the uploader. `tests/test_ota.py` of both controllers runs it through `testpipe` with the real firmware code in an emulator, so run them after every change here.
 - `mqtt.go`: Home Assistant entities
 - `settings.go`: reads the `settings.ini` of `resource-monitor`
 

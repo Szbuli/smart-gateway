@@ -9,17 +9,22 @@ import (
 	paho "github.com/eclipse/paho.mqtt.golang"
 )
 
+const (
+	gatewayUpdate = "update"
+	deviceUpdate  = "can-update"
+)
+
 type mqttClient struct {
 	client   paho.Client
 	settings Settings
 	version  string
 
 	mutex sync.Mutex
-	last  []byte
+	last  map[string][]byte
 }
 
 func connectMQTT(settings Settings, version string) *mqttClient {
-	m := &mqttClient{settings: settings, version: version}
+	m := &mqttClient{settings: settings, version: version, last: map[string][]byte{}}
 	m.client = paho.NewClient(m.options())
 	m.client.Connect()
 	return m
@@ -48,7 +53,7 @@ func (m *mqttClient) connected() bool {
 	return m.client.IsConnectionOpen()
 }
 
-func (m *mqttClient) report(result Result) {
+func (m *mqttClient) report(name string, result Result) {
 	payload, err := json.Marshal(map[string]string{
 		"state":   result.State,
 		"message": result.Message,
@@ -59,10 +64,10 @@ func (m *mqttClient) report(result Result) {
 		return
 	}
 	m.mutex.Lock()
-	m.last = payload
+	m.last[name] = payload
 	m.mutex.Unlock()
 	if m.connected() {
-		m.publish(m.topic("update"), payload)
+		m.publish(m.topic(name), payload)
 	}
 }
 
@@ -86,19 +91,20 @@ func (m *mqttClient) publishAll() {
 		"payload_on":   "online",
 		"payload_off":  "offline",
 	})
-	m.publishConfig("sensor", "update", map[string]any{
-		"device":                device,
-		"icon":                  "mdi:update",
-		"value_template":        "{{ value_json.state }}",
-		"json_attributes_topic": m.topic("update"),
-	})
+	for _, name := range []string{gatewayUpdate, deviceUpdate} {
+		m.publishConfig("sensor", name, map[string]any{
+			"device":                device,
+			"icon":                  "mdi:update",
+			"value_template":        "{{ value_json.state }}",
+			"json_attributes_topic": m.topic(name),
+		})
+	}
 	m.publish(m.topic("status"), []byte("online"))
 
 	m.mutex.Lock()
-	last := m.last
-	m.mutex.Unlock()
-	if last != nil {
-		m.publish(m.topic("update"), last)
+	defer m.mutex.Unlock()
+	for name, payload := range m.last {
+		m.publish(m.topic(name), payload)
 	}
 }
 

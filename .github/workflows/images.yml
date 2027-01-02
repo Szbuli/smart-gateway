@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/images.yml
+      - firmware/docker-compose.yaml
       - firmware/gateway-updater/**
       - firmware/mqtt-gateway/**
       - firmware/resource-monitor/**
@@ -85,7 +86,7 @@ jobs:
           cache-dependency-path: firmware/${{ matrix.service }}/go.sum
 
       - name: Create a virtual CAN interface
-        if: matrix.service == 'mqtt-gateway'
+        if: matrix.service != 'resource-monitor'
         run: |
           sudo apt-get update
           sudo apt-get install -y can-utils

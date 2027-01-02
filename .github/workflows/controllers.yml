@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/controllers.yml
-      - firmware/can-ota/**
+      - firmware/gateway-updater/go.*
+      - firmware/gateway-updater/internal/canota/**
       - firmware/relay-controller/**
       - firmware/sensor-controller/**
       - firmware/stm32-common/**
@@ -14,7 +15,8 @@ on:
       - master
     paths:
       - .github/workflows/controllers.yml
-      - firmware/can-ota/**
+      - firmware/gateway-updater/go.*
+      - firmware/gateway-updater/internal/canota/**
       - firmware/relay-controller/**
       - firmware/sensor-controller/**
       - firmware/stm32-common/**
@@ -45,6 +47,8 @@ jobs:
         working-directory: firmware/${{ matrix.controller }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set the folder of the compiler
         run: |
@@ -70,8 +74,25 @@ jobs:
         with:
           python-version: "3.13"
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: firmware/gateway-updater/go.mod
+          cache-dependency-path: firmware/gateway-updater/go.sum
+
       - name: Build the release files
         run: python tools/build.py
+
+      - name: Check that a changed firmware has a new version
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          name="$(basename build/*.ota .ota)"
+          if gh release view "${name%-*}-v${name##*-}" > /dev/null 2>&1 &&
+            ! git diff --quiet "$BASE...HEAD" -- app ../stm32-common/ota ../stm32-common/slot.ld; then
+            echo "::warning::The firmware changed, but $name is already released. Raise the version in home_config.h to release the change."
+          fi
 
       - name: Test the firmware in an emulator
         run: |
@@ -87,3 +108,39 @@ jobs:
           export PATH="$GCC/bin:$PATH"
           cmake --preset Release
           cmake --build --preset Release
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: ${{ matrix.controller }}
+          path: |
+            firmware/${{ matrix.controller }}/build/*.ota
+            firmware/${{ matrix.controller }}/build/${{ matrix.controller }}-*.hex
+          if-no-files-found: error
+
+  release:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Release the new versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for package in *.ota; do
+            name="${package%.ota}"
+            tag="${name%-*}-v${name##*-}"
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "$tag is already released"
+              continue
+            fi
+            gh release create "$tag" "$package" "$name.hex" --target "$GITHUB_SHA" --title "$tag" --latest=false \
+              --notes "Firmware of the ${name%-*}. Use the .hex file to flash a board for the first time, see its README. gateway-updater installs the .ota file over CAN."
+          done

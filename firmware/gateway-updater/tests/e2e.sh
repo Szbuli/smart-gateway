@@ -86,6 +86,8 @@ topic homeassistant/sensor/gateway-updater_house/update/config
 image_exists() { docker image inspect "busybox:$1" > /dev/null 2>&1; }
 
 update current v1
+topic test/house/gateway-updater/can-update | grep '"state":"current"'
+[[ "$(docker exec gateway-updater gateway-updater can info relay-controller 5 2>&1)" == *"no such network interface"* ]]
 image_exists 1.36
 compose v2 "$works" 1.37 > "$work/www/docker-compose.yaml"
 update updated v2

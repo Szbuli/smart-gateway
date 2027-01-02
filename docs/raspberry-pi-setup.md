@@ -215,9 +215,9 @@ The services start again by themselves after a reboot.
 
 ## 7. Turn on automatic updates
 
-`gateway-updater` checks every night between 3:00 and 3:30 whether `firmware/docker-compose.yaml` changed on `master`, and applies it. If a changed service does not work, it restores the previous version. The [gateway-updater README](../firmware/gateway-updater/README.md) describes this in detail.
+`gateway-updater` checks every night between 3:00 and 3:30 whether `firmware/docker-compose.yaml` changed on `master`, and applies it. If a changed service does not work, it restores the previous version. It also updates the firmware of the CAN devices, and their relays switch off for a moment. The [gateway-updater README](../firmware/gateway-updater/README.md) describes this in detail.
 
-Anyone who can change `master` can then run software on your gateway, so protect your GitHub account with two-factor authentication.
+Anyone who can change `master` can then run software on your gateway and CAN devices, so protect your GitHub account with two-factor authentication.
 
 ```sh
 cp ~/smart-gateway-repo/firmware/docker-compose.updater.yaml ~/smart-gateway/

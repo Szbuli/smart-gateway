@@ -25,6 +25,15 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		if os.Args[1] != "can" {
+			log.Fatal(errUsage)
+		}
+		if err := newDeviceUpdater(gatewayDir).command(os.Args[2:], os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	if err := serve(gatewayDir, signals); err != nil {
@@ -58,6 +67,8 @@ func serve(dir string, signals <-chan os.Signal) error {
 		Sleep:     time.Sleep,
 	}
 
+	devices := newDeviceUpdater(dir)
+
 	for {
 		next := nextUpdate(time.Now(), rand.N(maxRandomDelay))
 		log.Printf("next update at %s", next.Format(time.DateTime))
@@ -73,7 +84,13 @@ func serve(dir string, signals <-chan os.Signal) error {
 
 		result := updater.Run()
 		log.Printf("%s: %s", result.State, result.Message)
-		mqtt.report(result)
+		mqtt.report(gatewayUpdate, result)
+		if result.State != StateCurrent && result.State != StateUpdated {
+			continue
+		}
+		result = devices.Run()
+		log.Printf("CAN devices %s: %s", result.State, result.Message)
+		mqtt.report(deviceUpdate, result)
 	}
 }
 
