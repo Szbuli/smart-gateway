@@ -95,6 +95,10 @@ func (r Route) ToCAN(payload string) ([]byte, error) {
 	return converter.toCAN(payload)
 }
 
+func (r Route) MaxNumber() int64 {
+	return converters[r.Converter].max
+}
+
 func (r Route) TopicFor(deviceID uint16) string {
 	return strings.ReplaceAll(r.Topic, deviceIDVariable, strconv.Itoa(int(deviceID)))
 }

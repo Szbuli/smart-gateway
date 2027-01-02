@@ -2,7 +2,7 @@
 
 The [sensor](../firmware/sensor-controller/README.md) and [relay](../firmware/relay-controller/README.md) controllers can be updated from the gateway, without opening their boxes. A board keeps working during the download, and returns to the previous firmware if the new one does not work.
 
-**All relays of a relay controller switch off when it restarts at the end of the update, and stay off until the next command.** If the new firmware fails, the board restarts once more.
+**All relays of a relay controller switch off when it restarts at the end of the update. They stay off until the next command, except the ones with [power outage memory](../firmware/relay-controller/README.md#state-of-the-relays).** If the new firmware fails, the board restarts once more.
 
 ## Install an update
 

@@ -15,6 +15,8 @@ func TestSubscriptions(t *testing.T) {
 	topics := routes.Subscriptions()
 	for topic, want := range map[string]bool{
 		"smarthome/relay_controller/+/relay/1/set":                         true,
+		"smarthome/relay_controller/+/relay/5/auto_off":                    true,
+		"smarthome/relay_controller/+/relay/5/power_outage_memory":         true,
 		"smarthome/alarm_controller/config":                                true,
 		"smarthome/alarm_controller/+/status":                              false,
 		"homeassistant/switch/relay_controller_+/relay_${sensorId}/config": false,

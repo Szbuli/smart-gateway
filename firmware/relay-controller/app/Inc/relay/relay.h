@@ -9,7 +9,12 @@
 #define RELAY_RELAY_H_
 
 #include "cmsis_os.h"
+#include "stm32f1xx_hal.h"
 
-void handleRelayEvent(uint16_t typeId, uint8_t state);
+HAL_StatusTypeDef startRelays(void);
+void handleRelayMessage(uint16_t topicId, const uint8_t *data, uint8_t length);
+void saveRelayStates(void);
+void checkRelays(void);
+void requestRelayReport(void);
 
 #endif /* RELAY_RELAY_H_ */

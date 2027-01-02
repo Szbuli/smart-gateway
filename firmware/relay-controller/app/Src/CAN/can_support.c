@@ -15,6 +15,7 @@
 #include "ota/ota.h"
 
 #define SEND_TIMEOUT_MS 1000
+#define SAVE_INTERVAL_MS 1000
 
 osMessageQId canSendQueueHandle;
 osMessageQId canReceiveQueueHandle;
@@ -196,7 +197,8 @@ void receiveCANMessageFromQueue() {
 	} else {
 		RECEIVED_CAN_OBJECT receivedObject;
 		for (;;) {
-			if (xQueueReceive(canReceiveQueueHandle, &receivedObject, portMAX_DELAY)) {
+			saveRelayStates();
+			if (xQueueReceive(canReceiveQueueHandle, &receivedObject, pdMS_TO_TICKS(SAVE_INTERVAL_MS))) {
 				uint16_t typeId = receivedObject.id >> 16;
 				//uint16_t homeId = receivedObject.id & 0xFFFF;
 
@@ -209,9 +211,11 @@ void receiveCANMessageFromQueue() {
 						HAL_NVIC_SystemReset();
 					}
 					continue;
-				} else if (typeId == RELAY_CONTROLLER_OTA_COMMAND || typeId == RELAY_CONTROLLER_OTA_DATA) {
-					const uint8_t data[8] = { receivedObject.data0, receivedObject.data1, receivedObject.data2, receivedObject.data3,
-							receivedObject.data4, receivedObject.data5, receivedObject.data6, receivedObject.data7 };
+				}
+
+				const uint8_t data[8] = { receivedObject.data0, receivedObject.data1, receivedObject.data2, receivedObject.data3,
+						receivedObject.data4, receivedObject.data5, receivedObject.data6, receivedObject.data7 };
+				if (typeId == RELAY_CONTROLLER_OTA_COMMAND || typeId == RELAY_CONTROLLER_OTA_DATA) {
 					otaHandleMessage(typeId, data, receivedObject.DLC);
 				} else if (typeId == RELAY_CONTROLLER_FACTORY_RESET) {
 					factoryReset();
@@ -221,10 +225,8 @@ void receiveCANMessageFromQueue() {
 					configureTamper(receivedObject.data0);
 				} else if (typeId == RELAY_CONTROLLER_CONFIGURE_HEARTBEAT) {
 					configureHeartbeat(receivedObject.data0);
-				} else if (typeId == RELAY_CONTROLLER_SET_RELAY_1 || typeId == RELAY_CONTROLLER_SET_RELAY_2
-						|| typeId == RELAY_CONTROLLER_SET_RELAY_3 || typeId == RELAY_CONTROLLER_SET_RELAY_4
-						|| typeId == RELAY_CONTROLLER_SET_RELAY_5) {
-					handleRelayEvent(typeId, receivedObject.data0);
+				} else {
+					handleRelayMessage(typeId, data, receivedObject.DLC);
 				}
 			}
 		}

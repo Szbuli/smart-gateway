@@ -77,6 +77,8 @@ func TestCANToMQTT(t *testing.T) {
 		{30, []byte{200}, sensorTopic + "config", "200", true},
 		{14, []byte{0, 47}, "smarthome/alarm_controller/config", "47", false},
 		{14, []byte{1, 2}, "smarthome/alarm_controller/config", "258", false},
+		{131, []byte{1}, "smarthome/relay_controller/101/relay/1/state", "ON", false},
+		{166, []byte{1, 2}, "smarthome/relay_controller/101/relay/16/auto_off", "258", true},
 		{80, []byte{0, 0, 0, 0, 0, 0, 1, 2}, sensorTopic + "count", "258", false},
 	} {
 		receive(gateway, test.topicID, test.data...)
@@ -106,6 +108,8 @@ func TestMQTTToCAN(t *testing.T) {
 	}{
 		{"smarthome/relay_controller/3/relay/16/set", "ON", 116, 3, "\x01"},
 		{"smarthome/relay_controller/3/relay/1/set", "OFF", 101, 3, "\x00"},
+		{"smarthome/relay_controller/3/relay/1/auto_off", "1800", 151, 3, "\x07\x08"},
+		{"smarthome/relay_controller/3/relay/16/power_outage_memory", "ON", 186, 3, "\x01"},
 		{"smarthome/alarm_controller/65535/sensor/1/config", "3", 30, 65535, "\x03"},
 		{"smarthome/alarm_controller/config", "258", 14, 0, "\x02\x01"},
 		{"smarthome/alarm_controller/5/sensor/1/set_count", "258", 200, 5, "\x00\x00\x00\x00\x00\x00\x01\x02"},
@@ -127,6 +131,7 @@ func TestInvalidMQTTMessagesAreNotSent(t *testing.T) {
 	messages := [][2]string{
 		{"smarthome/relay_controller/3/relay/1/set", "on"},
 		{"smarthome/relay_controller/3/relay/1/set", ""},
+		{"smarthome/relay_controller/3/relay/1/auto_off", "65536"},
 		{"smarthome/alarm_controller/5/sensor/1/config", "x"},
 		{"smarthome/alarm_controller/5/sensor/1/config", "256"},
 		{"smarthome/alarm_controller/5/sensor/1/config", "-1"},

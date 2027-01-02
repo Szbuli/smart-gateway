@@ -22,7 +22,10 @@ The bus runs at 500 kbit/s. Every message is a data frame with a 29-bit extended
 | 14-53 | sensor controller: states, settings, heartbeat and discovery |
 | 70 | sensor controller: discovery of counter sensors |
 | 80-94 | sensor controller: counter values |
-| 100-123 | relay controller |
+| 100-124 | relay controller: device ID, commands, settings, heartbeat and discovery |
+| 131-146 | relay controller: state of the relays |
+| 151-166 | relay controller: time limit of the relays |
+| 171-186 | relay controller: power outage memory of the relays |
 | 200-214 | sensor controller: setting the counters |
 | 300-302 | sensor controller: [firmware update](can-ota.md#protocol), ignored by `mqtt-gateway` |
 | 310-312 | relay controller: [firmware update](can-ota.md#protocol), ignored by `mqtt-gateway` |
