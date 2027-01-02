@@ -8,6 +8,8 @@ services:
     stop_grace_period: 5m
     # for the CAN bus
     network_mode: host
+    # the updater finds its own container by this name
+    hostname: gateway-updater
     logging:
       driver: json-file
       options:

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/images.yml
+      - firmware/docker-compose.updater.yaml
       - firmware/docker-compose.yaml
       - firmware/gateway-updater/**
       - firmware/mqtt-gateway/**

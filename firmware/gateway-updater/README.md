@@ -67,7 +67,7 @@ sudo docker exec gateway-updater gateway-updater can update relay-controller 5 /
 
 The last one installs a package that you copied to `~/smart-gateway`. Do not interrupt an update, or the device returns to the previous version. The next night the updater installs the version in the compose file again.
 
-To update the updater, set the new version in `docker-compose.updater.yaml` on the Pi, then run:
+To update the updater, copy `docker-compose.updater.yaml` of `master` to `~/smart-gateway` on the Pi, then run:
 
 ```sh
 sudo docker compose -f docker-compose.updater.yaml up --detach
