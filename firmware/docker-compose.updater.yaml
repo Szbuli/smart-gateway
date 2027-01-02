@@ -3,7 +3,7 @@ name: smart-gateway-updater
 services:
   gateway-updater:
     container_name: gateway-updater
-    image: szbuli/gateway-updater:1.3.0
+    image: szbuli/gateway-updater:1.3.1
     restart: unless-stopped
     stop_grace_period: 5m
     # for the CAN bus
